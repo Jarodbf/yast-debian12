@@ -147,6 +147,49 @@ Limites connues de la lecture :
 - interfaces configurées par le firmware (iBFT) non détectées ;
 - tables de routage multiples (`ip route add … table N`) lues dans la table principale (option conservée).
 
+### Étape 4b — backend ifupdown : écriture
+Nouveaux fichiers dans `src/lib/y2network/ifupdown/` :
+
+| Fichier | Rôle |
+|---------|------|
+| `interfaces_file.rb` | chaque fichier est gardé en morceaux (texte brut, blocs `iface`, lignes `auto`/`allow-*`) ; seuls les morceaux modifiés sont régénérés, le reste (commentaires, blocs inconnus, `mapping`, mise en page) est réécrit à l'identique |
+| `stanza_builder.rb` | connexion YaST → blocs `inet`/`inet6`/alias ; les options gérées sont remplacées en place (orthographe d'origine `bridge_ports`/`bridge-ports` conservée), les autres options gardées |
+| `routes_writer.rb` | route par défaut → `gateway` du bloc statique ; autres routes → `up ip [-6] route add …` ; routes inchangées gardées telles quelles |
+| `dns_writer.rb` | selon la politique lue : `/etc/resolv.conf`, options `dns-*` (resolvconf, ou `resolv.conf.d/base`), ou `/etc/systemd/resolved.conf.d/50-yast.conf` |
+| `config_writer.rb` | orchestre l'écriture et l'application |
+
+Ordre d'écriture (`ConfigWriter#write`) : pilotes et règles udev (écrivains génériques) → blocs des connexions → routes
+→ DNS → `ifdown` des interfaces modifiées qui sont actives (`ifquery --state`), avec l'ancienne configuration encore
+sur le disque → enregistrement des fichiers, `/etc/hostname`, `/etc/hosts` → `ifup` des interfaces modifiées qui
+étaient actives, démarrées au boot (`auto`), ou `allow-hotplug` et présentes. `ifdown`/`ifup` sont sautés quand
+`Lan.write_only` est vrai (installation, AutoYaST, tests).
+
+Choix d'écriture :
+- connexion inchangée (`==` avec l'ancienne) → aucun bloc touché ;
+- nouvelle interface → `/etc/network/interfaces.d/<nom>` si ce dossier est inclus (`source`/`source-directory`),
+  sinon fin de `/etc/network/interfaces` ; nom de fichier compatible `source-directory` (`eth1.100` → `eth1_100`) ;
+- démarrage : `auto`/`nfsroot` → `auto` ; `hotplug`/`ifplugd` → `allow-hotplug` ; `manual`/`off` → aucune ligne ;
+  une ligne existante du bon type est gardée en place ; les alias `eth0:N` ont leur propre ligne `auto` ;
+- méthodes : `dhcp` → `inet dhcp` + `inet6 dhcp` (ou `auto` si c'était déjà `auto`) ; `dhcp4`/`dhcp6` → une seule
+  famille ; `static` → `inet static` et/ou `inet6 static` selon les adresses ; `none` → `inet manual` ;
+  `autoip` → `inet ipv4ll` ;
+- style `address A.B.C.D` + `netmask` conservé s'il était utilisé ; guillemets de `wpa-ssid`/`wpa-psk` conservés ;
+- bond : `bond-slaves none` (+ `bond-master` sur les ports) gardé tant que les ports ne changent pas ;
+  sinon liste explicite dans `bond-slaves` ;
+- nom d'hôte : `/etc/hostname` + `hostname` ; « nom d'hôte par DHCP » non pris en charge (journalisé).
+
+yast2 `NetworkService` : avec ifupdown, `ReloadOrRestart` ne redémarre plus tout (l'écrivain a déjà fait
+`ifdown`/`ifup` ciblés) : `ifup -a` + activation de `networking.service` si le backend change ; `Restart` =
+`systemctl restart networking` (ou `ifdown -a` / `ifup -a` sans systemd) ; le service `network` (alias SUSE)
+est remplacé par le service du backend quand l'alias n'existe pas.
+
+Limites connues de l'écriture :
+- les commentaires placés à l'intérieur d'un bloc modifié sont perdus (ceux d'un bloc inchangé sont gardés) ;
+- `bond-master` n'est ni ajouté ni retiré sur les ports quand la liste des ports change ;
+- les routes sans interface vont sur l'interface dont le réseau contient la passerelle, sinon ne sont pas
+  écrites (avertissement) ;
+- `wpa-conf`, EAP, clés WEP : non écrits.
+
 ### Bibliothèques YaST (autotools)
 `y2tool get-lib` renvoie `lib` sur Debian : les bibliothèques YaST vont dans `/usr/lib`
 (et `/usr/lib/YaST2/plugin`), pas dans le répertoire multiarch.
