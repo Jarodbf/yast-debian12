@@ -64,6 +64,7 @@ Référence upstream : branche `SLE-15-SP6` (voir `src/MANIFEST.txt` pour les co
 | yast-devtools | 84670e0 | `AX_CHECK_DOCBOOK` cherche aussi `/usr/share/xml/docbook/stylesheet/docbook-xsl` (chemin Debian) |
 | yast-yast2    | e0f2312 | `PackageSystem` réécrit sur dpkg-query / apt-cache / apt-get, table `DEBIAN_NAMES` (noms SUSE → Debian) ; nouveau module `Pkg` de remplacement (avertissement + valeur vide pour tout appel) |
 | yast-yast2    | f0a7e7e | `yast2-funcs` : plugins libyui cherchés aussi dans `/usr/lib/<triplet>/yui` |
+| yast-network  | 855a61a | `ag_udev_persistent` n'utilise plus `YaPI` (yast2-perl-bindings non porté) |
 | yast-ruby-bindings | f8f0d2a | `FindRuby.cmake` : nom de bibliothèque `RUBY_SO_NAME` (`ruby-3.1`) et en-têtes `rubyarchhdrdir` (multiarch Debian) |
 
 Les sources sont modifiées directement quand c'est la solution la plus propre ;
@@ -91,6 +92,14 @@ avec `findmnt` (NFS, CIFS, Ceph…) et `lsblk -s -o TRAN` (iSCSI, FCoE).
 
 ### Modules SUSE absents, non stubbés (chargés seulement hors du mode normal)
 - `AutoInstall` (AutoYaST), `Proxy` (conversion install.inf), `Packages` (yast2-packager, VNC distant).
+
+### Étape 3 — `yast2 lan` démarre en ncurses (2026-12-02)
+Erreurs restantes dans le y2log, attendues tant que le backend ifupdown n'existe pas :
+- backend wicked par défaut : `/usr/sbin/wicked`, `/etc/sysconfig/network/{config,dhcp,routes}` absents ;
+- `/usr/bin/systemctl` absent dans le conteneur Docker (présent sur un vrai Debian 12) ;
+- `/etc/YaST2/ProductFeatures` absent (fichier écrit par l'installeur SUSE ; valeurs par défaut utilisées) ;
+- agent `.etc.install_inf` absent (fourni par yast2-installation ; inutile hors installation) ;
+- `lan.desktop` introuvable : le fichier s'appelle `org.opensuse.yast.LAN.desktop` (sans effet).
 
 ### Bibliothèques YaST (autotools)
 `y2tool get-lib` renvoie `lib` sur Debian : les bibliothèques YaST vont dans `/usr/lib`
