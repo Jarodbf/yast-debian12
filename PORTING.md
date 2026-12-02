@@ -138,6 +138,9 @@ Changements dans le code existant :
 - yast-network `Config.system_source` : `:wicked` seulement si wicked est le backend, sinon `:ifupdown` ;
   utilisé par `Lan.read_config` et le client `routing` à la place de `:wicked` codé en dur.
 
+Résultat (2026-12-02) : 52 tests rspec, 49 OK au premier passage (3 échecs dus au test lui-même,
+corrigé) ; `yast2 lan` affiche toute la configuration de démonstration (bond, bridge, VLAN, alias, Wi-Fi).
+
 Limites connues de la lecture :
 - blocs `mapping` et directive `rename` ignorés (journalisés) ;
 - commandes `up` autres que des routes ignorées (à conserver telles quelles à l'écriture) ;
