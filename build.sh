@@ -334,7 +334,8 @@ step_network-test() {
     sed -i 's/^# *\(en_US.UTF-8\)/\1/' /etc/locale.gen
     locale-gen
   fi
-  ( cd "$B/yast-network" && rspec --format documentation test/y2network/ifupdown )
+  # les tests YaST s'appellent *_test.rb (rspec ne cherche que *_spec.rb par défaut)
+  ( cd "$B/yast-network" && rspec --format documentation test/y2network/ifupdown/*_test.rb )
 }
 
 step_smoke() {
