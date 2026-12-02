@@ -13,6 +13,11 @@ module Y2Storage
       @instance ||= new
     end
 
+    # Used by the yast-network test suite (test_helper.rb)
+    def self.create_test_instance
+      @instance = new
+    end
+
     def staging
       @staging ||= Devicegraph.new
     end

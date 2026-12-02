@@ -101,6 +101,49 @@ Erreurs restantes dans le y2log, attendues tant que le backend ifupdown n'existe
 - agent `.etc.install_inf` absent (fourni par yast2-installation ; inutile hors installation) ;
 - `lan.desktop` introuvable : le fichier s'appelle `org.opensuse.yast.LAN.desktop` (sans effet).
 
+### Étape 4a — backend ifupdown : lecture
+Nouveau code dans yast-network, `src/lib/y2network/ifupdown/` (calqué sur `wicked/`) :
+
+| Fichier | Rôle |
+|---------|------|
+| `interfaces_file.rb` | analyseur interfaces(5) : `iface`, `auto`/`allow-auto`, `allow-hotplug`, `allow-*`, `source` (globs), `source-directory` (noms `^[a-zA-Z0-9_-]+$`), continuations `\`, protection contre les boucles ; chaque bloc garde fichier et ligne (pour l'écriture) |
+| `connection_configs_reader.rb` | blocs → `ConnectionConfig` : Ethernet, Bridge, Bonding, VLAN, Wireless (+ type matériel détecté) |
+| `routes_reader.rb` | `gateway` → route par défaut ; `up`/`post-up` `ip route add|replace …` et `route add …` |
+| `dns_reader.rb` | `dns-nameservers`/`dns-search` (resolvconf) + `/etc/resolv.conf` ; politique `static`/`resolvconf`/`systemd-resolved` selon le lien de `/etc/resolv.conf` |
+| `hostname_reader.rb` | `/etc/hostname` + `hostname` ; pas d'install.inf ; `dhcp_hostname` = `:none` |
+| `interfaces_reader.rb` | détection matérielle de wicked, sans `wicked firmware interfaces` |
+| `config_reader.rb` | assemble le tout ; hérite du lecteur wicked (interfaces manquantes, sysctl) |
+| `config_writer.rb` | **provisoire** : n'écrit rien, signale une erreur |
+| `backends/ifupdown.rb` | backend `:ifupdown` (paquet `ifupdown`) |
+
+Correspondances ifupdown → modèle YaST :
+- `auto` → startmode `auto` ; `allow-hotplug` → `hotplug` ; aucun → `manual`.
+- méthodes `inet`/`inet6` combinées : static (l'un des deux) → `static` ; dhcp + dhcp/auto → `dhcp` ;
+  dhcp seul → `dhcp4` ; inet6 dhcp/auto seul → `dhcp6` (SLAAC assimilé à dhcp6) ; `ipv4ll` → `autoip` ;
+  `manual` → `none`.
+- 1ʳᵉ adresse statique (inet de l'interface) = adresse principale ; les autres (inet6, `eth0:N`,
+  lignes `address` répétées) = alias `_1`, `_2`… (`label` = suffixe `N` des alias `eth0:N`).
+- `address` sans préfixe ni `netmask` → /32 (/128 en IPv6), comme ifupdown.
+- `hwaddress [ether] MAC` → `lladdress` ; `mtu` ; `description`.
+- bridge : `bridge_ports` (`none` → aucun), `bridge_stp`, `bridge_fd`.
+- bond : `bond-slaves` (ou, si `none`, les interfaces avec `bond-master`) ; autres `bond-*` →
+  options du pilote (`bond-xmit-hash-policy` → `xmit_hash_policy=`).
+- VLAN : `vlan-raw-device`, sinon nom `eth0.100` / `vlan100`.
+- Wi-Fi : `wpa-ssid`/`wireless-essid`, `wpa-psk` ; `wpa-conf` non lu (journalisé).
+
+Changements dans le code existant :
+- yast2 `NetworkService` : backend `:ifupdown` (service `networking`, paquet `ifupdown`), par défaut ;
+  détection Debian sans alias `network.service` (NetworkManager si activé et qu'ifupdown ne configure
+  que `lo`, sinon ifupdown s'il est installé) ; `ifupdown?` / `is_ifupdown`.
+- yast-network `Config.system_source` : `:wicked` seulement si wicked est le backend, sinon `:ifupdown` ;
+  utilisé par `Lan.read_config` et le client `routing` à la place de `:wicked` codé en dur.
+
+Limites connues de la lecture :
+- blocs `mapping` et directive `rename` ignorés (journalisés) ;
+- commandes `up` autres que des routes ignorées (à conserver telles quelles à l'écriture) ;
+- interfaces configurées par le firmware (iBFT) non détectées ;
+- tables de routage multiples (`ip route add … table N`) lues dans la table principale (option conservée).
+
 ### Bibliothèques YaST (autotools)
 `y2tool get-lib` renvoie `lib` sur Debian : les bibliothèques YaST vont dans `/usr/lib`
 (et `/usr/lib/YaST2/plugin`), pas dans le répertoire multiarch.

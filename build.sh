@@ -17,6 +17,7 @@
 #   smoke           test rapide sans UI : Ruby -> YaST -> SCR -> agent .probe
 #   storage-compat  remplacement minimal de yast2-storage-ng   -> yast2-storage-compat-deb12
 #   network         yast2-network                           -> yast2-network-deb12
+#   network-test    tests rspec du backend ifupdown
 #
 # Organisation :
 #   /work/src/<dépôt>     sources git (patchées, versionnées)
@@ -323,6 +324,17 @@ step_network() {
   make_deb yast2-network-deb12 "$ver" "YaST - configuration du réseau" \
     "yast2-deb12, yast2-storage-compat-deb12, augeas-lenses, hwinfo, iproute2, ifupdown, hostname"
   install_deb "$DEBS/yast2-network-deb12_${ver}_amd64.deb"
+}
+
+# Tests rspec du backend ifupdown (dans l'arbre de build, sans installation)
+step_network-test() {
+  sync_src yast-network
+  # test_helper.rb force LANG=en_US.UTF-8
+  if ! locale -a 2>/dev/null | grep -qi '^en_US.utf8$'; then
+    sed -i 's/^# *\(en_US.UTF-8\)/\1/' /etc/locale.gen
+    locale-gen
+  fi
+  ( cd "$B/yast-network" && rspec --format documentation test/y2network/ifupdown )
 }
 
 step_smoke() {
