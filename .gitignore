@@ -1,0 +1,7 @@
+# sources upstream : dépôts git séparés (branche debian12 dans chacun)
+/src/
+/yast-yast2-SLE-15-SP6/
+/debian 12/
+# produits du build
+/logs/
+/debs/

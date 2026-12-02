@@ -1,0 +1,106 @@
+# Portage YaST (ncurses) sur Debian 12 — écarts avec SUSE
+
+Référence upstream : branche `SLE-15-SP6` (voir `src/MANIFEST.txt` pour les commits exacts).
+
+| Composant            | Version upstream | Commit  |
+|----------------------|------------------|---------|
+| libyui               | 4.6.4 (SO 16)    | 78f246a |
+| yast-core            | 4.6.0            | e9f082f |
+| yast-devtools        | 4.6.1            | 60e368e |
+| yast-ycp-ui-bindings | 4.6.0            | b996152 |
+| yast-ruby-bindings   | 4.6.2            | 59de3b7 |
+| yast-yast2           | 4.6.9            | 8cf46b1 |
+| yast-network         | 4.6.11           | f8d210e |
+
+## Étape 1 — état des lieux (Debian 12.15, x86_64)
+
+### Disponible dans Debian 12
+- Ruby 3.1, rake, bundler, ruby-rspec, ruby-nokogiri, ruby-simpleidn, ruby-augeas,
+  ruby-fast-gettext 2.0.3 (yast-ruby-bindings exige `< 3.0` : OK), ruby-gettext
+- augeas 1.14 (lenses, tools, libaugeas-dev)
+- **hwinfo / libhd-dev 21.82** : la vraie bibliothèque de détection SUSE est packagée
+  → on peut compiler `yast-hardware-detection` (agent SCR `.probe`) au lieu de le stubber.
+- Chaîne de build : cmake 3.25, g++ 12, autotools, flex, bison, boost 1.74, ncurses 6.4, doxygen
+- Réseau : ifupdown 0.8.41, iproute2, isc-dhcp-client, vlan, bridge-utils, ifenslave, resolvconf
+
+### Absent de Debian 12 → à compiler ou installer en gem
+- **libyui** (tous les paquets) : absent de bookworm → compilé depuis les sources SUSE
+  (pas de conflit de version possible avec un paquet Debian).
+- Gems : `cfa` (>= 0.6.4), `cheetah`, `abstract_method`, `yast-rake`, `packaging_rake_tasks`.
+
+### Hors périmètre (non compilés)
+- libyui-qt*, libyui-*-pkg (libzypp), libyui-rest-api, libyui-bindings.
+
+### Dépendances SUSE de yast-network et traitement prévu
+| Dépendance SUSE              | Usage dans yast-network                         | Traitement prévu |
+|------------------------------|-------------------------------------------------|------------------|
+| yast2-pkg-bindings (`Pkg`)   | aucun appel direct ; via `Package.*` (yast2)    | `PackageSystem` réimplémenté sur dpkg/apt |
+| `Package.Installed/InstallAll/Install` | 15 appels                              | idem |
+| yast2-hardware-detection     | `.probe.netcard/.modem/.isdn/.dsl`              | compilé contre libhd Debian |
+| yast2-storage-ng (`Y2Storage`) | 3 appels (racine réseau iSCSI/NFS, wicked)    | stub : « pas de racine réseau » |
+| yast2-proxy (`Proxy`)        | 1 import (`install_inf_convertor`, installation) | stub |
+| yast2-packager               | proposition de paquets en installation          | stub |
+| yast2-perl-bindings          | yast2 : MailTable, DnsServerAPI, SLPAPI (.pm)   | non requis par yast-network → non installé |
+| yast2-xml                    | AutoYaST                                        | non requis en mode ncurses |
+| wicked (146), netconfig (20), sysconfig (101), HOSTNAME (54) | backends/IO   | backend `ifupdown` (étape 4) |
+
+## Étape 2 — socle
+
+### Choix d'installation
+- Préfixe **`/usr`** (YaST code en dur `/usr/lib/YaST2`, `/usr/share/YaST2`…).
+- Chaque composant est emballé par `build.sh` en `.deb` (`dpkg-deb`) nommé `<composant>-deb12`,
+  version `<upstream>~deb12+1`. Un seul paquet par composant (bibliothèque + en-têtes),
+  contrairement au découpage SUSE `-devel`.
+- Dépendances calculées par `dpkg-shlibdeps` ; fichier `shlibs` et trigger `ldconfig` générés.
+- Bibliothèques CMake installées dans le répertoire multiarch Debian
+  (`/usr/lib/x86_64-linux-gnu`, plugins libyui dans `.../yui/`) au lieu de `/usr/lib64` (SUSE).
+- Gems absentes de Debian (`cfa`, `cheetah`, `abstract_method`, `yast-rake`,
+  `packaging_rake_tasks`) : `gem install` système, versions relevées dans `logs/gems-versions.txt`.
+  À terme : paquets `gem2deb`.
+
+### Patchs source (branche `debian12` de chaque dépôt)
+| Dépôt         | Commit  | Écart |
+|---------------|---------|-------|
+| yast-devtools | 84670e0 | `AX_CHECK_DOCBOOK` cherche aussi `/usr/share/xml/docbook/stylesheet/docbook-xsl` (chemin Debian) |
+| yast-yast2    | e0f2312 | `PackageSystem` réécrit sur dpkg-query / apt-cache / apt-get, table `DEBIAN_NAMES` (noms SUSE → Debian) ; nouveau module `Pkg` de remplacement (avertissement + valeur vide pour tout appel) |
+| yast-yast2    | f0a7e7e | `yast2-funcs` : plugins libyui cherchés aussi dans `/usr/lib/<triplet>/yui` |
+| yast-ruby-bindings | f8f0d2a | `FindRuby.cmake` : nom de bibliothèque `RUBY_SO_NAME` (`ruby-3.1`) et en-têtes `rubyarchhdrdir` (multiarch Debian) |
+
+Les sources sont modifiées directement quand c'est la solution la plus propre ;
+les outils SUSE sont remplacés par leurs équivalents Debian (apt/dpkg…) plutôt que portés.
+
+### Gestion des paquets (remplace libzypp / yast2-pkg-bindings)
+- `Package` / `PackageSystem` : API inchangée, implémentation dpkg/apt.
+  - `Installed` : paquet installé (`dpkg-query`) ou fourni par un paquet installé (`Provides`).
+  - `Available` : candidat `apt-cache policy` ou paquet virtuel (`Reverse Provides`).
+  - `DoInstallAndRemove` : `apt-get -y install/remove` (Recommends inclus, comme SUSE),
+    `apt-get update` si un paquet n'a pas de candidat ; sortie dans le y2log.
+  - Noms SUSE traduits (`NetworkManager` → `network-manager`, `wpa_supplicant` → `wpasupplicant`…) ;
+    `wicked`, `sysconfig`, `ndiswrapper` → pas d'équivalent (jamais installés).
+  - `InstallKernel` : toujours vrai (modules fournis par `linux-image-*`).
+  - Limites : pas d'acceptation de licences, pas de sélecteur de paquets, pas de `--root`
+    (`Installation.destdir` ignoré).
+- `Pkg` : module de remplacement ; tout appel est journalisé (warning) et renvoie
+  `[]`, `{}`, `true`, `false` ou `nil` selon la fonction. Les fonctions qui en dépendent
+  vraiment (dépôts, produits, patchs) ne fonctionnent pas.
+
+### Stockage (remplace yast2-storage-ng)
+`compat/y2storage/lib/y2storage.rb` → paquet `yast2-storage-compat-deb12`.
+Seul `StorageManager.instance.staging.filesystem_in_network?(mp)` est fourni, implémenté
+avec `findmnt` (NFS, CIFS, Ceph…) et `lsblk -s -o TRAN` (iSCSI, FCoE).
+
+### Modules SUSE absents, non stubbés (chargés seulement hors du mode normal)
+- `AutoInstall` (AutoYaST), `Proxy` (conversion install.inf), `Packages` (yast2-packager, VNC distant).
+
+### Bibliothèques YaST (autotools)
+`y2tool get-lib` renvoie `lib` sur Debian : les bibliothèques YaST vont dans `/usr/lib`
+(et `/usr/lib/YaST2/plugin`), pas dans le répertoire multiarch.
+
+### Écarts de build (options)
+- libyui, libyui-ncurses : `-DWERROR=OFF` (GCC 12 émet des avertissements absents de GCC 7 sur SLE 15),
+  `-DBUILD_EXAMPLES=OFF`, `-DBUILD_DOC=OFF`.
+- yast-core : `FlexLexer.h` est fourni par `libfl-dev` sur Debian (inclus dans `flex` sur SUSE).
+- yast-ruby-bindings : `-DLIB=lib` (comme le .spec SUSE), `-DCMAKE_SKIP_RPATH=1`, et
+  `CMAKE_MODULE_PATH` pointant vers `/usr/share/cmake/Modules` où devtools installe
+  `FindYast.cmake` (c'est le `CMAKE_ROOT` de SUSE, pas celui de Debian).
+- Dépôt ajouté : `yast-hardware-detection` (agent `.probe`, compilé contre libhd de Debian).
