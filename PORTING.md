@@ -64,7 +64,7 @@ Référence upstream : branche `SLE-15-SP6` (voir `src/MANIFEST.txt` pour les co
 | yast-devtools | 84670e0 | `AX_CHECK_DOCBOOK` cherche aussi `/usr/share/xml/docbook/stylesheet/docbook-xsl` (chemin Debian) |
 | yast-yast2    | e0f2312 | `PackageSystem` réécrit sur dpkg-query / apt-cache / apt-get, table `DEBIAN_NAMES` (noms SUSE → Debian) ; nouveau module `Pkg` de remplacement (avertissement + valeur vide pour tout appel) |
 | yast-yast2    | f0a7e7e | `yast2-funcs` : plugins libyui cherchés aussi dans `/usr/lib/<triplet>/yui` |
-| yast-network  | 855a61a | `ag_udev_persistent` n'utilise plus `YaPI` (yast2-perl-bindings non porté) |
+| yast-network  | 855a61a, 380c2e9 | `ag_udev_persistent` sans `YaPI` (yast2-perl-bindings non porté) : `_()` de repli, messages d'erreur non traduits |
 | yast-ruby-bindings | f8f0d2a | `FindRuby.cmake` : nom de bibliothèque `RUBY_SO_NAME` (`ruby-3.1`) et en-têtes `rubyarchhdrdir` (multiarch Debian) |
 
 Les sources sont modifiées directement quand c'est la solution la plus propre ;
