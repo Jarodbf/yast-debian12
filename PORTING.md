@@ -189,6 +189,12 @@ Limites connues de l'écriture :
 - les routes sans interface vont sur l'interface dont le réseau contient la passerelle, sinon ne sont pas
   écrites (avertissement) ;
 - `wpa-conf`, EAP, clés WEP : non écrits.
+- règles udev rechargées seulement si `udevadm` est installé (absent des images Docker) ;
+- `Lan.Write` écrit encore `.sysconfig.windowmanager.KDE_USE_IPV6` (SUSE) : échec sans effet, journalisé.
+
+Résultat (2026-12-02) : 78 tests rspec OK ; test réel `scripts/05-test-ecriture.sh` (yast2 lan dans un
+espace de noms réseau isolé) : route ajoutée, eth1 DHCP → statique, DNS mis à jour dans le bloc et dans
+`/etc/resolv.conf`, reste des fichiers intact ; `ifup` lancé sur l'interface modifiée démarrée au boot.
 
 ### Bibliothèques YaST (autotools)
 `y2tool get-lib` renvoie `lib` sur Debian : les bibliothèques YaST vont dans `/usr/lib`
