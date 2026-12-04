@@ -113,7 +113,7 @@ machine qui a une carte Wi-Fi.
 
 | Fonction | État | Remarque |
 |---|---|---|
-| Méthode de configuration réseau (backend) | ⚠️ | liste ifupdown, NetworkManager s'il est installé, et « désactivé » ; passer à NetworkManager ou à « désactivé » n'a pas été testé, et « désactivé » écrit les fichiers sysconfig de SUSE |
+| Méthode de configuration réseau (backend) | ✅ VM | **corrigé** : ifupdown ↔ NetworkManager (blocs mis de côté dans `/etc/network/interfaces.yast-nm` puis remis, profils NetworkManager écrits puis retirés, **y compris un bond LACP**, tenue au redémarrage sous NetworkManager) ; « désactivé » garde la configuration ifupdown et désactive `networking.service` ; comme sur SUSE, l'édition des interfaces est grisée en mode NetworkManager |
 | Activer / désactiver IPv6 | ⚠️ | sysctl OK ; écrit aussi un réglage KDE de SUSE (erreur sans effet) |
 | Options du client DHCP : identifiant client, nom d'hôte envoyé, route par défaut via DHCP | ✅ VM | **corrigé** : `send dhcp-client-identifier` / `send host-name` dans `/etc/dhcp/dhclient.conf` (modifié sur place), route par défaut refusée par le crochet `/etc/dhcp/dhclient-enter-hooks.d/yast-no-default-route` ; vérifié par capture des requêtes DHCP ; plus aucun fichier `/etc/sysconfig/network` |
 
@@ -146,7 +146,7 @@ machine qui a une carte Wi-Fi.
 2. ~~**Options du client DHCP**~~ : fait le 2026-12-04 (`scripts/10-dhcp-client-tests.sh`, 26 contrôles OK sur la VM).
 3. ~~**Options ethtool**~~ : fait le 2026-12-04 (scénarios `ethtool`, `ethtool-check` après redémarrage, `unethtool`).
 4. ~~**Interfaces dummy, TUN et TAP**~~ : fait le 2026-12-04 (scénarios `virtual`, `virtual-check` après redémarrage, `unvirtual`).
-5. **Changement de backend** (NetworkManager, désactivé) sans fichiers SUSE.
+5. ~~**Changement de backend**~~ : fait le 2026-12-04 (`scripts/11-backend-switch.sh`, avec retour arrière automatique).
 6. **Wi-Fi complet** (WEP, WPA-EAP, mode, réglages experts) — vérifiable seulement par les tests.
 7. Le reste des ⚠️ : vérifications en réel (renommage udev, transfert IP, passerelle IPv6, `yast lan add/delete`,
    `yast dns edit`, module noyau), sans changement de code attendu.
