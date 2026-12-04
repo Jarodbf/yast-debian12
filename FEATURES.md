@@ -79,10 +79,10 @@ Légende :
 
 | Fonction | État | Remarque |
 |---|---|---|
-| Nom d'hôte statique | ⚠️ | `/etc/hostname` + `hostname` ; jamais testé en réel |
+| Nom d'hôte statique | ✅ VM | `/etc/hostname` + `hostname` (`yast dns edit hostname=…`) |
 | Nom d'hôte fourni par DHCP | ❌ | non pris en charge (option grisée hors wicked) |
-| « Modifier la configuration DNS » : Seulement manuellement / Politique par défaut / Personnalisée | ❌ | pensé pour `netconfig` (SUSE) : sur Debian la politique lue s'affiche en « personnalisée », et « Seulement manuellement » réécrit quand même `/etc/resolv.conf` |
-| Serveurs DNS et domaines de recherche | ✅ tests | `/etc/resolv.conf`, `dns-*` (resolvconf), systemd-resolved ; jamais testé en réel |
+| « Modifier la configuration DNS » : Seulement manuellement / Politique par défaut / Personnalisée | ✅ VM | **corrigé** : « Seulement manuellement » ne touche à rien ; « par défaut » écrit selon ce qui gère `/etc/resolv.conf` (fichier, resolvconf, systemd-resolved) ; « personnalisée » force l'une de ces 3 méthodes ; choix gardé dans `/etc/YaST2/debian-network.conf` |
+| Serveurs DNS et domaines de recherche | ✅ VM | testé avec un `/etc/resolv.conf` simple, avec resolvconf (`dns-nameservers`) et avec systemd-resolved (`resolvectl`) |
 
 ## 7. Wi-Fi
 
@@ -127,7 +127,7 @@ machine qui a une carte Wi-Fi.
 | `yast routing list / show / ip-forwarding show` | ✅ VM | |
 | `yast routing add / delete` | ✅ VM | **corrigé** : appelait l'écrivain wicked et `/sbin/netconfig` (plantage) |
 | `yast dns list` | ✅ VM | |
-| `yast dns edit` | ⚠️ | non testé |
+| `yast dns edit` | ✅ VM | serveurs et nom d'hôte ; `DNS.Write` (utilisé par d'autres modules YaST) passe aussi par ifupdown |
 | `yast host list` | ✅ VM | |
 | `yast remote` (bureau à distance VNC) | — | repose sur des outils SUSE (vncmanager) ; hors périmètre réseau |
 | Avertissement « Cannot find termcap » | ⚠️ | quand `TERM` n'est pas défini (SSH sans terminal) ; sans effet |
@@ -142,8 +142,7 @@ machine qui a une carte Wi-Fi.
 
 ## Priorités proposées
 
-1. **DNS** : faire correspondre les choix de l'onglet (« Seulement manuellement », « Politique par défaut »)
-   au fonctionnement de Debian, puis tester en réel avec le nom d'hôte.
+1. ~~**DNS**~~ : fait le 2026-12-04 (`scripts/09-dns-tests.sh`, 18 contrôles OK sur la VM).
 2. **Options du client DHCP** → `/etc/dhcp/dhclient.conf` ; ne plus créer `/etc/sysconfig/network/dhcp`.
 3. **Options ethtool** (et installation du paquet `ethtool`).
 4. **Interfaces dummy, TUN et TAP**.
