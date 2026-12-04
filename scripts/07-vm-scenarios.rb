@@ -204,6 +204,31 @@ when "bond"
   conn = read_config.connections.by_name("bond0")
   check(conn && conn.ports == [TEST] && conn.options.include?("mode=active-backup"), "bond read back")
 
+when "lacp"
+  # 802.3ad with the usual options; one port only, and no LACP partner on
+  # the VirtualBox internal network: the negotiation itself is not tested
+  options = "mode=802.3ad miimon=100 lacp_rate=fast xmit_hash_policy=layer3+4"
+  change do |cfg|
+    set_port(cfg.connections.by_name(TEST))
+    bond = Y2Network::ConnectionConfig::Bonding.new
+    bond.name = bond.interface = "bond0"
+    bond.ports = [TEST]
+    bond.options = options
+    set_static(bond, "192.168.60.1/24")
+    add_connection(cfg, bond)
+  end
+  show("#{D}/bond0")
+  bonding = sh("cat /proc/net/bonding/bond0")
+  check(bonding.include?("Bonding Mode: IEEE 802.3ad Dynamic link aggregation"), "mode 802.3ad active")
+  check(bonding.include?("LACP rate: fast"), "LACP rate fast")
+  check(bonding.include?("Transmit Hash Policy: layer3+4"), "xmit hash policy layer3+4")
+  check(bonding.include?("MII Polling Interval (ms): 100"), "miimon 100")
+  check(bonding.include?("Slave Interface: #{TEST}"), "#{TEST} is a port of bond0")
+  check(up_with?("bond0", "192.168.60.1/24"), "bond0 UP with 192.168.60.1/24")
+  conn = read_config.connections.by_name("bond0")
+  check(conn && conn.options.split.sort == options.split.sort, "LACP options read back")
+  puts bonding.lines.grep(/Partner Mac|Aggregator ID|Actor Key/).map { |l| "      #{l}" }.join
+
 when "unbond"
   change do |cfg|
     cfg.connections.reject! { |c| c.name == "bond0" }
