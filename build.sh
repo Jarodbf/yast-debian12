@@ -335,7 +335,7 @@ step_network-test() {
     locale-gen
   fi
   # les tests YaST s'appellent *_test.rb (rspec ne cherche que *_spec.rb par défaut)
-  ( cd "$B/yast-network" && rspec --format documentation test/y2network/ifupdown/*_test.rb )
+  ( cd "$B/yast-network" && rspec --format documentation test/y2network/ifupdown/*_test.rb test/y2network/backends/ifupdown_test.rb )
 }
 
 step_smoke() {
