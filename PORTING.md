@@ -196,6 +196,16 @@ Résultat (2026-12-02) : 78 tests rspec OK ; test réel `scripts/05-test-ecritur
 espace de noms réseau isolé) : route ajoutée, eth1 DHCP → statique, DNS mis à jour dans le bloc et dans
 `/etc/resolv.conf`, reste des fichiers intact ; `ifup` lancé sur l'interface modifiée démarrée au boot.
 
+### Étape 6 — VM Debian 12 (VirtualBox)
+VM « debian 12 » (Debian 12.15, systemd, udev, ifupdown 0.8.41, NetworkManager installé) :
+`enp0s3` = NAT/DHCP (accès SSH 127.0.0.1:2222, jamais modifiée par les tests), `enp0s8` = réseau interne
+`yasttest` (carte de test). Installation par `scripts/06-install-vm.ps1` : `apt install` des `.deb`
+(sauf yast2-devtools) puis `gem install cfa:1.0.2 cheetah:1.0.0 abstract_method:1.2.1`.
+
+Smoke test (2026-12-04) : `.probe.netcard` voit enp0s3 et enp0s8 ; `Package.Installed("NetworkManager")`
+traduit en `network-manager` ; backend détecté `:ifupdown` (NetworkManager activé, mais ifupdown configure
+enp0s3) ; lecture ifupdown sans problème (enp0s3 dhcp4/hotplug, DNS statique, nom d'hôte).
+
 ### Bibliothèques YaST (autotools)
 `y2tool get-lib` renvoie `lib` sur Debian : les bibliothèques YaST vont dans `/usr/lib`
 (et `/usr/lib/YaST2/plugin`), pas dans le répertoire multiarch.
