@@ -8,7 +8,8 @@
 #   Y2DIR=/root/yast-network-src/src ruby 07-vm-scenarios.rb <scénario>
 #
 # Scénarios : route unroute vlan unvlan bridge unbridge bond unbond lacp lacp2 lacp2-check lacp2-failover
-#   unlacp2 ethtool ethtool-check unethtool dhcp dhcp-live dhcp-check static status
+#   unlacp2 ethtool ethtool-check unethtool virtual virtual-check unvirtual dhcp dhcp-live
+#   dhcp-check static status
 require "yast"
 require "y2network/config"
 require "y2network/config_writer"
@@ -21,6 +22,8 @@ require "y2network/virtual_interface"
 require "y2network/connection_config/ip_config"
 require "y2network/connection_config/vlan"
 require "y2network/connection_config/ethernet"
+require "y2network/connection_config/dummy"
+require "y2network/connection_config/tap"
 require "y2network/connection_config/bridge"
 require "y2network/connection_config/bonding"
 
@@ -337,6 +340,42 @@ when "unethtool"
   sh("ethtool -K #{TEST} tso on gro on; ethtool -s #{TEST} autoneg on")
   check(up_with?(TEST, "192.168.50.1/24"), "#{TEST} UP with 192.168.50.1/24")
 
+when "virtual", "virtual-check"
+  # dummy and TAP interfaces: ifupdown has to create them (pre-up commands)
+  if scenario == "virtual"
+    change do |cfg|
+      dummy = Y2Network::ConnectionConfig::Dummy.new
+      dummy.name = dummy.interface = "dummy0"
+      set_static(dummy, "10.99.0.1/32")
+      add_connection(cfg, dummy)
+      tap = Y2Network::ConnectionConfig::Tap.new
+      tap.name = tap.interface = "tap0"
+      tap.bootproto = Y2Network::BootProtocol::NONE
+      tap.startmode = startmode("auto")
+      tap.owner = "nobody"
+      tap.group = "nogroup"
+      add_connection(cfg, tap)
+    end
+    show("#{D}/dummy0")
+    show("#{D}/tap0")
+  end
+  check(sh("ip -d link show dummy0").include?("dummy "), "dummy0 exists (type dummy)")
+  check(sh("ip -br a show dummy0").include?("10.99.0.1/32"), "dummy0 has 10.99.0.1/32")
+  check(sh("ip -d link show tap0").include?("tun type tap"), "tap0 exists (type tap)")
+  check(File.read("/sys/class/net/tap0/owner").strip == "65534" &&
+        File.read("/sys/class/net/tap0/group").strip == "65534", "tap0 owned by nobody:nogroup")
+  conns = read_config.connections
+  check(conns.by_name("dummy0").is_a?(Y2Network::ConnectionConfig::Dummy), "dummy0 read back as dummy")
+  tap = conns.by_name("tap0")
+  check(tap.is_a?(Y2Network::ConnectionConfig::Tap) && tap.owner == "nobody" && tap.group == "nogroup",
+    "tap0 read back as TAP nobody:nogroup")
+
+when "unvirtual"
+  change { |cfg| cfg.connections.reject! { |c| ["dummy0", "tap0"].include?(c.name) } }
+  check(!sh("ip link").include?("dummy0"), "dummy0 deleted")
+  check(!sh("ip link").include?("tap0"), "tap0 deleted")
+  check(!File.exist?("#{D}/dummy0") && !File.exist?("#{D}/tap0"), "files removed")
+
 when "unbond"
   change do |cfg|
     cfg.connections.reject! { |c| c.name == "bond0" }
@@ -392,7 +431,7 @@ when "status"
   Dir.glob("#{D}/*").sort.each { |f| show(f) }
 
 else
-  abort "usage: #{$PROGRAM_NAME} route|unroute|vlan|unvlan|bridge|unbridge|bond|unbond|dhcp|dhcp-live|dhcp-check|lacp|lacp2|lacp2-check|lacp2-failover|unlacp2|ethtool|ethtool-check|unethtool|static|status"
+  abort "usage: #{$PROGRAM_NAME} route|unroute|vlan|unvlan|bridge|unbridge|bond|unbond|dhcp|dhcp-live|dhcp-check|lacp|lacp2|lacp2-check|lacp2-failover|unlacp2|ethtool|ethtool-check|unethtool|virtual|virtual-check|unvirtual|static|status"
 end
 
 check(sh("ip -br a show enp0s3").include?("10.0.2.15"), "enp0s3 (SSH access) untouched") unless scenario == "status"

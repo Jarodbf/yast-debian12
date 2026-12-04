@@ -22,8 +22,8 @@ Légende :
 | Type Bridge | ✅ VM | port + redémarrage |
 | Type VLAN | ✅ VM | 802.1Q id 100 |
 | Type Wi-Fi | ⚠️ | seulement ESSID + WPA-PSK ; pas de carte Wi-Fi dans la VM (voir § 7) |
-| Type Dummy | ❌ | l'interface n'est pas créée (`ip link add … type dummy` manquant) |
-| Type TUN / TAP | ❌ | interface non créée ; propriétaire / groupe ignorés |
+| Type Dummy | ✅ VM | **corrigé** : créée par `pre-up ip link add … type dummy`, supprimée par `post-down` ; conservée au redémarrage |
+| Type TUN / TAP | ✅ VM | **corrigé** : `pre-up ip tuntap add … mode tun/tap user … group …` ; propriétaire et groupe appliqués ; conservée au redémarrage |
 | Type InfiniBand (IPoIB) | ⚠️ | adresse écrite ; mode IPoIB non écrit ; pas de matériel pour tester |
 | Types s390 (qeth, ctc, lcs, hsi, ficon) | — | mainframe IBM uniquement |
 
@@ -145,7 +145,7 @@ machine qui a une carte Wi-Fi.
 1. ~~**DNS**~~ : fait le 2026-12-04 (`scripts/09-dns-tests.sh`, 18 contrôles OK sur la VM).
 2. ~~**Options du client DHCP**~~ : fait le 2026-12-04 (`scripts/10-dhcp-client-tests.sh`, 26 contrôles OK sur la VM).
 3. ~~**Options ethtool**~~ : fait le 2026-12-04 (scénarios `ethtool`, `ethtool-check` après redémarrage, `unethtool`).
-4. **Interfaces dummy, TUN et TAP**.
+4. ~~**Interfaces dummy, TUN et TAP**~~ : fait le 2026-12-04 (scénarios `virtual`, `virtual-check` après redémarrage, `unvirtual`).
 5. **Changement de backend** (NetworkManager, désactivé) sans fichiers SUSE.
 6. **Wi-Fi complet** (WEP, WPA-EAP, mode, réglages experts) — vérifiable seulement par les tests.
 7. Le reste des ⚠️ : vérifications en réel (renommage udev, transfert IP, passerelle IPv6, `yast lan add/delete`,
