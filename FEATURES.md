@@ -115,7 +115,7 @@ machine qui a une carte Wi-Fi.
 |---|---|---|
 | Méthode de configuration réseau (backend) | ⚠️ | liste ifupdown, NetworkManager s'il est installé, et « désactivé » ; passer à NetworkManager ou à « désactivé » n'a pas été testé, et « désactivé » écrit les fichiers sysconfig de SUSE |
 | Activer / désactiver IPv6 | ⚠️ | sysctl OK ; écrit aussi un réglage KDE de SUSE (erreur sans effet) |
-| Options du client DHCP : identifiant client, nom d'hôte envoyé, route par défaut via DHCP | ❌ | écrites dans `/etc/sysconfig/network/dhcp` (fichier SUSE inutile sur Debian) au lieu de `/etc/dhcp/dhclient.conf` |
+| Options du client DHCP : identifiant client, nom d'hôte envoyé, route par défaut via DHCP | ✅ VM | **corrigé** : `send dhcp-client-identifier` / `send host-name` dans `/etc/dhcp/dhclient.conf` (modifié sur place), route par défaut refusée par le crochet `/etc/dhcp/dhclient-enter-hooks.d/yast-no-default-route` ; vérifié par capture des requêtes DHCP ; plus aucun fichier `/etc/sysconfig/network` |
 
 ## 10. Ligne de commande
 
@@ -143,7 +143,7 @@ machine qui a une carte Wi-Fi.
 ## Priorités proposées
 
 1. ~~**DNS**~~ : fait le 2026-12-04 (`scripts/09-dns-tests.sh`, 18 contrôles OK sur la VM).
-2. **Options du client DHCP** → `/etc/dhcp/dhclient.conf` ; ne plus créer `/etc/sysconfig/network/dhcp`.
+2. ~~**Options du client DHCP**~~ : fait le 2026-12-04 (`scripts/10-dhcp-client-tests.sh`, 26 contrôles OK sur la VM).
 3. **Options ethtool** (et installation du paquet `ethtool`).
 4. **Interfaces dummy, TUN et TAP**.
 5. **Changement de backend** (NetworkManager, désactivé) sans fichiers SUSE.
