@@ -322,7 +322,7 @@ step_network() {
   rm -rf "${STAGE:?}/yast2-network-deb12"
   ( cd "$B/yast-network" && rake install DESTDIR="$STAGE/yast2-network-deb12" )
   make_deb yast2-network-deb12 "$ver" "YaST - configuration du réseau" \
-    "yast2-deb12, yast2-storage-compat-deb12, augeas-lenses, hwinfo, iproute2, ifupdown, hostname"
+    "yast2-deb12, yast2-storage-compat-deb12, augeas-lenses, hwinfo, iproute2, ifupdown, hostname, ethtool"
   install_deb "$DEBS/yast2-network-deb12_${ver}_amd64.deb"
 }
 

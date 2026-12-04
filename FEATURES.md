@@ -62,8 +62,8 @@ Légende :
 | Fonction | État | Remarque |
 |---|---|---|
 | Module noyau et ses options | ⚠️ | `/etc/modprobe.d` générique, jamais testé |
-| Options ethtool | ❌ | ni lues ni écrites |
-| Bouton « faire clignoter » | ⚠️ | demande le paquet `ethtool`, non installé automatiquement |
+| Options ethtool | ✅ VM | **corrigé** : lignes `pre-up /usr/sbin/ethtool …` (formes SUSE `-K iface …` et `speed … duplex …`, séparées par `;`), appliquées et **conservées au redémarrage** ; paquet `ethtool` installé automatiquement |
+| Bouton « faire clignoter » | ⚠️ | `ethtool` est désormais une dépendance du paquet yast2-network ; bouton jamais testé |
 
 ## 5. Onglets Bond et Bridge
 
@@ -144,7 +144,7 @@ machine qui a une carte Wi-Fi.
 
 1. ~~**DNS**~~ : fait le 2026-12-04 (`scripts/09-dns-tests.sh`, 18 contrôles OK sur la VM).
 2. ~~**Options du client DHCP**~~ : fait le 2026-12-04 (`scripts/10-dhcp-client-tests.sh`, 26 contrôles OK sur la VM).
-3. **Options ethtool** (et installation du paquet `ethtool`).
+3. ~~**Options ethtool**~~ : fait le 2026-12-04 (scénarios `ethtool`, `ethtool-check` après redémarrage, `unethtool`).
 4. **Interfaces dummy, TUN et TAP**.
 5. **Changement de backend** (NetworkManager, désactivé) sans fichiers SUSE.
 6. **Wi-Fi complet** (WEP, WPA-EAP, mode, réglages experts) — vérifiable seulement par les tests.

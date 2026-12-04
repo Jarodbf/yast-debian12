@@ -8,7 +8,7 @@
 #   Y2DIR=/root/yast-network-src/src ruby 07-vm-scenarios.rb <scénario>
 #
 # Scénarios : route unroute vlan unvlan bridge unbridge bond unbond lacp lacp2 lacp2-check lacp2-failover
-#   unlacp2 dhcp dhcp-live dhcp-check static status
+#   unlacp2 ethtool ethtool-check unethtool dhcp dhcp-live dhcp-check static status
 require "yast"
 require "y2network/config"
 require "y2network/config_writer"
@@ -306,6 +306,37 @@ when "unlacp2"
   check(!sh("ip link").include?("bond1:"), "bond1 deleted")
   check(!File.exist?("#{D}/bond1"), "bond1 file removed")
 
+when "ethtool", "ethtool-check"
+  # "Ethtool Options" of the Hardware tab, both SUSE forms (-K ... and -s settings)
+  options = "-K iface tso off gro off; speed 100 duplex full autoneg off"
+  if scenario == "ethtool"
+    change { |cfg| cfg.connections.by_name(TEST).ethtool_options = options }
+    show("#{D}/#{TEST}")
+    check(File.read("#{D}/#{TEST}").include?("pre-up /usr/sbin/ethtool -K #{TEST} tso off gro off"),
+      "pre-up ethtool -K written")
+    check(File.read("#{D}/#{TEST}").include?("pre-up /usr/sbin/ethtool -s #{TEST} speed 100 duplex full autoneg off"),
+      "pre-up ethtool -s written")
+  end
+  check(Yast::PackageSystem.Installed("ethtool"), "ethtool package installed")
+  features = sh("ethtool -k #{TEST}")
+  check(features.include?("tcp-segmentation-offload: off"), "TSO off")
+  check(features.include?("generic-receive-offload: off"), "GRO off")
+  link = sh("ethtool #{TEST}")
+  # the VirtualBox e1000 always reports 1000 Mb/s: the "-s" command is
+  # checked through the auto-negotiation it turns off
+  check(link.include?("Auto-negotiation: off"), "ethtool -s applied (auto-negotiation off)")
+  check(read_config.connections.by_name(TEST).ethtool_options == options.sub("iface", TEST),
+    "ethtool options read back")
+  check(up_with?(TEST, "192.168.50.1/24"), "#{TEST} UP with 192.168.50.1/24")
+
+when "unethtool"
+  change { |cfg| cfg.connections.by_name(TEST).ethtool_options = "" }
+  show("#{D}/#{TEST}")
+  check(!File.read("#{D}/#{TEST}").include?("ethtool"), "pre-up ethtool lines removed")
+  # the driver keeps its settings until it is reset: back to the defaults (test cleanup)
+  sh("ethtool -K #{TEST} tso on gro on; ethtool -s #{TEST} autoneg on")
+  check(up_with?(TEST, "192.168.50.1/24"), "#{TEST} UP with 192.168.50.1/24")
+
 when "unbond"
   change do |cfg|
     cfg.connections.reject! { |c| c.name == "bond0" }
@@ -361,7 +392,7 @@ when "status"
   Dir.glob("#{D}/*").sort.each { |f| show(f) }
 
 else
-  abort "usage: #{$PROGRAM_NAME} route|unroute|vlan|unvlan|bridge|unbridge|bond|unbond|dhcp|dhcp-live|dhcp-check|lacp|lacp2|lacp2-check|lacp2-failover|unlacp2|static|status"
+  abort "usage: #{$PROGRAM_NAME} route|unroute|vlan|unvlan|bridge|unbridge|bond|unbond|dhcp|dhcp-live|dhcp-check|lacp|lacp2|lacp2-check|lacp2-failover|unlacp2|ethtool|ethtool-check|unethtool|static|status"
 end
 
 check(sh("ip -br a show enp0s3").include?("10.0.2.15"), "enp0s3 (SSH access) untouched") unless scenario == "status"
