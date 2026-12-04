@@ -236,6 +236,26 @@ DHCP en conditions réelles (2026-12-04) — serveur DHCP intégré de VirtualBo
 | dhcp-check | après redémarrage de la VM : même bail obtenu au boot, `dhclient` actif |
 | static | DHCP → statique : 192.168.50.1/24, bail libéré (plus d'adresse DHCP ni de `dhclient` pour enp0s8) |
 
+LACP réel (2026-12-04) — 4 cartes ajoutées à la VM, câblées deux à deux par les réseaux internes
+`lacp-a` (enp0s9 ↔ enp0s16) et `lacp-b` (enp0s10 ↔ enp0s17). En face du bond YaST, un partenaire LACP
+(`scripts/08-lacp-partner.sh`) : bond Linux 802.3ad dans l'espace de noms `lacppeer`, qui joue le switch.
+
+| Scénario | Vérifié |
+|----------|---------|
+| lacp | bond 802.3ad 1 port : `bond-lacp-rate fast`, `bond-xmit-hash-policy layer3+4`, `bond-miimon 100` actifs dans `/proc/net/bonding`, relus |
+| lacp2 | bond1 (enp0s9 + enp0s10) `mode=802.3ad miimon=100 lacp_rate=fast xmit_hash_policy=layer3+4`, ports configurés comme le fait la fenêtre de bond de YaST (sans adresse, hotplug) : négociation LACP réussie (MAC du partenaire reçue, un seul agrégateur pour les 2 ports), ping à travers l'agrégat |
+| lacp2-failover | enp0s9 coupée : le trafic continue par enp0s10 ; enp0s9 revient dans l'agrégat |
+| lacp2-check | **après redémarrage** : bond1 monté au boot avec ses 2 ports, renégocie avec le partenaire, ping OK |
+
+Artefact de l'environnement de test, pas de YaST : le réseau interne de VirtualBox ne livre les trames
+qu'à l'adresse MAC d'origine d'une carte ; le 2ᵉ port d'un bond (qui prend la MAC du 1ᵉʳ) ne recevait
+rien. Les scripts de test mettent les ports en mode promiscuité ; un vrai switch apprend les MAC.
+
+Correction issue de ce test : NetworkManager (installé sur la VM) gérait encore les ports du bond et
+y lançait du DHCP, car il ne relit `/etc/network/interfaces` qu'à son démarrage. L'écrivain ifupdown
+fait maintenant `nmcli device set <carte> managed no` pour les interfaces qu'il configure (et `yes`
+pour celles qu'il retire), seulement si NetworkManager tourne.
+
 Corrections issues de ces tests (yast-network) :
 - `Backends::Ifupdown#packages_for` + `Lan.Packages` : l'étape « paquets » de yast2 lan installe
   `bridge-utils`, `ifenslave`, `vlan`, `wpasupplicant` selon les types de connexion utilisés ;

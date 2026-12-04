@@ -7,7 +7,8 @@
 #
 #   Y2DIR=/root/yast-network-src/src ruby 07-vm-scenarios.rb <scénario>
 #
-# Scénarios : route unroute vlan unvlan bridge unbridge bond unbond dhcp dhcp-live dhcp-check static status
+# Scénarios : route unroute vlan unvlan bridge unbridge bond unbond lacp lacp2 lacp2-check lacp2-failover
+#   unlacp2 dhcp dhcp-live dhcp-check static status
 require "yast"
 require "y2network/config"
 require "y2network/config_writer"
@@ -19,6 +20,7 @@ require "y2network/ip_address"
 require "y2network/virtual_interface"
 require "y2network/connection_config/ip_config"
 require "y2network/connection_config/vlan"
+require "y2network/connection_config/ethernet"
 require "y2network/connection_config/bridge"
 require "y2network/connection_config/bonding"
 
@@ -61,6 +63,14 @@ end
 
 def dhclient_running?
   sh("pgrep -af dhclient").lines.any? { |l| l.include?(TEST) }
+end
+
+# Ping through the network, retried: LACP and ARP need a few seconds to converge
+def ping_ok?(address, timeout: 10)
+  timeout.times do
+    return true if sh("ping -c 1 -W 1 #{address}").include?(" 0% packet loss")
+  end
+  false
 end
 
 def static_ip(str)
@@ -229,6 +239,73 @@ when "lacp"
   check(conn && conn.options.split.sort == options.split.sort, "LACP options read back")
   puts bonding.lines.grep(/Partner Mac|Aggregator ID|Actor Key/).map { |l| "      #{l}" }.join
 
+when "lacp2", "lacp2-check"
+  # real 802.3ad negotiation with two ports, against the partner of
+  # 08-lacp-partner.sh (bondp 192.168.70.2 in the "lacppeer" namespace)
+  ports = ["enp0s9", "enp0s10"]
+  options = "mode=802.3ad miimon=100 lacp_rate=fast xmit_hash_policy=layer3+4"
+  if scenario == "lacp2"
+    change do |cfg|
+      ports.each do |name|
+        port = cfg.connections.by_name(name)
+        unless port
+          port = Y2Network::ConnectionConfig::Ethernet.new
+          port.name = port.interface = name
+          cfg.connections << port
+        end
+        set_port(port) # as the YaST bond dialog does: no address, hotplug
+      end
+      bond = Y2Network::ConnectionConfig::Bonding.new
+      bond.name = bond.interface = "bond1"
+      bond.ports = ports
+      bond.options = options
+      set_static(bond, "192.168.70.1/24")
+      add_connection(cfg, bond)
+    end
+    ports.each { |p| show("#{D}/#{p}") }
+    show("#{D}/bond1")
+  end
+  # VirtualBox internal networks only deliver frames to the original MAC of
+  # a card: the second port of a bond (which uses the MAC of the first one)
+  # would not receive anything. A real switch learns MACs. Test setup only.
+  ports.each { |p| sh("ip link set #{p} promisc on") }
+  check(up_with?("bond1", "192.168.70.1/24", timeout: 30), "bond1 UP with 192.168.70.1/24")
+  # LACP needs a few seconds to converge
+  bonding = ""
+  20.times do
+    bonding = sh("cat /proc/net/bonding/bond1")
+    break if bonding.scan(/Partner Mac Address: (\S+)/).flatten.count { |m| m != "00:00:00:00:00:00" } >= 1
+
+    sleep 1
+  end
+  check(bonding.include?("IEEE 802.3ad Dynamic link aggregation"), "mode 802.3ad")
+  ports.each { |p| check(bonding.include?("Slave Interface: #{p}"), "#{p} is a port of bond1") }
+  partner = bonding[/Active Aggregator Info:.*?Partner Mac Address: (\S+)/m, 1]
+  check(partner && partner != "00:00:00:00:00:00", "LACP partner seen (#{partner})")
+  aggregators = bonding.scan(/Slave Interface: \S+.*?Aggregator ID: (\d+)/m).flatten.uniq
+  check(aggregators.size == 1, "both ports in the same aggregator (#{aggregators.join(",")})")
+  check(ping_ok?("192.168.70.2"), "ping 192.168.70.2 through the bond")
+  nm = sh("nmcli -t -f DEVICE,STATE dev")
+  ports.each do |p|
+    state = nm[/^#{p}:(.*)$/, 1]
+    check(state.nil? || state.start_with?("unmanaged"), "NetworkManager leaves #{p} alone (#{state})")
+  end
+
+when "lacp2-failover"
+  sh("ip link set enp0s9 down")
+  sleep 3
+  check(ping_ok?("192.168.70.2"), "ping still OK with enp0s9 down")
+  sh("ip link set enp0s9 up")
+  sleep 5
+  check(sh("cat /proc/net/bonding/bond1").scan(/MII Status: up/).size == 3, "enp0s9 back in bond1")
+
+when "unlacp2"
+  change do |cfg|
+    cfg.connections.reject! { |c| ["bond1", "enp0s9", "enp0s10"].include?(c.name) }
+  end
+  check(!sh("ip link").include?("bond1:"), "bond1 deleted")
+  check(!File.exist?("#{D}/bond1"), "bond1 file removed")
+
 when "unbond"
   change do |cfg|
     cfg.connections.reject! { |c| c.name == "bond0" }
@@ -284,7 +361,7 @@ when "status"
   Dir.glob("#{D}/*").sort.each { |f| show(f) }
 
 else
-  abort "usage: #{$PROGRAM_NAME} route|unroute|vlan|unvlan|bridge|unbridge|bond|unbond|dhcp|dhcp-live|dhcp-check|static|status"
+  abort "usage: #{$PROGRAM_NAME} route|unroute|vlan|unvlan|bridge|unbridge|bond|unbond|dhcp|dhcp-live|dhcp-check|lacp|lacp2|lacp2-check|lacp2-failover|unlacp2|static|status"
 end
 
 check(sh("ip -br a show enp0s3").include?("10.0.2.15"), "enp0s3 (SSH access) untouched") unless scenario == "status"
