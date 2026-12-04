@@ -206,6 +206,16 @@ Smoke test (2026-12-04) : `.probe.netcard` voit enp0s3 et enp0s8 ; `Package.Inst
 traduit en `network-manager` ; backend détecté `:ifupdown` (NetworkManager activé, mais ifupdown configure
 enp0s3) ; lecture ifupdown sans problème (enp0s3 dhcp4/hotplug, DNS statique, nom d'hôte).
 
+Test réel `yast2 lan` (2026-12-04), enp0s8 en statique 192.168.50.1/24, démarrage « At Boot Time » :
+- fichier créé `/etc/network/interfaces.d/enp0s8` (`auto enp0s8` / `iface enp0s8 inet static` /
+  `address 192.168.50.1/24`), `/etc/network/interfaces` non modifié ;
+- adresse active aussitôt (règles udev rechargées, `ifup enp0s8`), aucune fenêtre d'erreur ;
+  NetworkManager voit enp0s8 « connected (externally) » et ne la gère pas ;
+- `systemctl restart networking` : enp0s3 (allow-hotplug) et enp0s8 (auto) reviennent ;
+- redémarrage de la VM : enp0s8 a 192.168.50.1/24 au boot, `networking.service` actif.
+Messages sans conséquence dans le y2log : `network.service` (alias SUSE) introuvable,
+`.sysconfig.windowmanager.KDE_USE_IPV6`, lecture de `dev_port` dans `/sys/class_net/…` (upstream).
+
 ### Bibliothèques YaST (autotools)
 `y2tool get-lib` renvoie `lib` sur Debian : les bibliothèques YaST vont dans `/usr/lib`
 (et `/usr/lib/YaST2/plugin`), pas dans le répertoire multiarch.
