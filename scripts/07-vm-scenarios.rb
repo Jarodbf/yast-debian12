@@ -7,7 +7,7 @@
 #
 #   Y2DIR=/root/yast-network-src/src ruby 07-vm-scenarios.rb <scénario>
 #
-# Scénarios : route unroute vlan unvlan bridge unbridge bond unbond dhcp static status
+# Scénarios : route unroute vlan unvlan bridge unbridge bond unbond dhcp dhcp-live dhcp-check static status
 require "yast"
 require "y2network/config"
 require "y2network/config_writer"
@@ -52,6 +52,15 @@ def up_with?(iface, address, timeout: 10)
     sleep 1
   end
   false
+end
+
+# An address of the DHCP range 192.168.50.100-199 on the test interface
+def dhcp_address?
+  sh("ip -4 -br a show #{TEST}") =~ %r{192\.168\.50\.1\d\d/24}
+end
+
+def dhclient_running?
+  sh("pgrep -af dhclient").lines.any? { |l| l.include?(TEST) }
 end
 
 def static_ip(str)
@@ -216,16 +225,41 @@ when "dhcp"
   check(File.read("#{D}/#{TEST}").include?("iface #{TEST} inet dhcp"), "inet dhcp written")
   check(read_config.connections.by_name(TEST).bootproto == Y2Network::BootProtocol::DHCP4, "dhcp4 read back")
 
+when "dhcp-live"
+  # needs the VirtualBox DHCP server of the "yasttest" network (192.168.50.100-199)
+  resolv_before = File.read("/etc/resolv.conf")
+  change do |cfg|
+    conn = cfg.connections.by_name(TEST)
+    conn.bootproto = Y2Network::BootProtocol::DHCP4
+    conn.ip = nil
+  end
+  show("#{D}/#{TEST}")
+  check(File.read("#{D}/#{TEST}").include?("iface #{TEST} inet dhcp"), "inet dhcp written")
+  check(up_with?(TEST, "192.168.50.1", timeout: 30) && dhcp_address?, "lease 192.168.50.100-199 obtained")
+  check(dhclient_running?, "dhclient running for #{TEST}")
+  check(read_config.connections.by_name(TEST).bootproto == Y2Network::BootProtocol::DHCP4, "dhcp4 read back")
+  puts "      resolv.conf changed by dhclient:\n#{File.read("/etc/resolv.conf").gsub(/^/, "        ")}" \
+    if File.read("/etc/resolv.conf") != resolv_before
+  check(!sh("getent ahosts deb.debian.org").empty?, "DNS still resolves (deb.debian.org)")
+
+when "dhcp-check"
+  show("#{D}/#{TEST}")
+  check(up_with?(TEST, "192.168.50.1", timeout: 30) && dhcp_address?, "lease 192.168.50.100-199 present")
+  check(dhclient_running?, "dhclient running for #{TEST}")
+  check(!sh("getent ahosts deb.debian.org").empty?, "DNS resolves (deb.debian.org)")
+
 when "static"
   change { |cfg| set_static(cfg.connections.by_name(TEST), "192.168.50.1/24") }
   check(up_with?(TEST, "192.168.50.1/24"), "#{TEST} UP with 192.168.50.1/24")
+  check(!dhcp_address?, "no DHCP address left on #{TEST}")
+  check(!dhclient_running?, "no dhclient left for #{TEST} (lease released)")
 
 when "status"
   puts sh("ip -br a; ip route; ifquery --state")
   Dir.glob("#{D}/*").sort.each { |f| show(f) }
 
 else
-  abort "usage: #{$PROGRAM_NAME} route|unroute|vlan|unvlan|bridge|unbridge|bond|unbond|dhcp|static|status"
+  abort "usage: #{$PROGRAM_NAME} route|unroute|vlan|unvlan|bridge|unbridge|bond|unbond|dhcp|dhcp-live|dhcp-check|static|status"
 end
 
 check(sh("ip -br a show enp0s3").include?("10.0.2.15"), "enp0s3 (SSH access) untouched") unless scenario == "status"

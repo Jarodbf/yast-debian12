@@ -225,6 +225,17 @@ pour de vrai, contrôle du fichier, de `ip` et de la relecture) — tous OK le 2
 | dhcp | `inet dhcp` écrit et relu (non appliqué : pas de serveur DHCP sur le réseau interne) |
 | static | retour DHCP → statique, enp0s8 de nouveau active |
 
+DHCP en conditions réelles (2026-12-04) — serveur DHCP intégré de VirtualBox sur le réseau `yasttest`
+(`VBoxManage dhcpserver add --network=yasttest --server-ip=192.168.50.254 --netmask=255.255.255.0
+--lower-ip=192.168.50.100 --upper-ip=192.168.50.199 --enable`, puis `VBoxManage dhcpserver start
+--network=yasttest` : sinon il ne démarre qu'à la mise sous tension de la VM) :
+
+| Scénario | Vérifié |
+|----------|---------|
+| dhcp-live | statique → `inet dhcp` écrit et appliqué : bail 192.168.50.101 obtenu, `dhclient` actif pour enp0s8, relu en dhcp4 ; `/etc/resolv.conf` inchangé, DNS fonctionnel |
+| dhcp-check | après redémarrage de la VM : même bail obtenu au boot, `dhclient` actif |
+| static | DHCP → statique : 192.168.50.1/24, bail libéré (plus d'adresse DHCP ni de `dhclient` pour enp0s8) |
+
 Corrections issues de ces tests (yast-network) :
 - `Backends::Ifupdown#packages_for` + `Lan.Packages` : l'étape « paquets » de yast2 lan installe
   `bridge-utils`, `ifenslave`, `vlan`, `wpasupplicant` selon les types de connexion utilisés ;
