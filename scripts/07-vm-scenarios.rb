@@ -1,0 +1,232 @@
+# Étape 6 — scénarios de test du backend ifupdown sur la VM Debian 12.
+#
+# Utilise le code de YaST sans interface (lecteur, écrivain, PackageSystem),
+# applique réellement la configuration (ifdown/ifup) sur la carte de test
+# enp0s8 et vérifie le fichier écrit, l'état du système et la relecture.
+# enp0s3 (accès SSH) n'est jamais modifiée.
+#
+#   Y2DIR=/root/yast-network-src/src ruby 07-vm-scenarios.rb <scénario>
+#
+# Scénarios : route unroute vlan unvlan bridge unbridge bond unbond dhcp static status
+require "yast"
+require "y2network/config"
+require "y2network/config_writer"
+require "y2network/backends"
+require "y2network/route"
+require "y2network/startmode"
+require "y2network/boot_protocol"
+require "y2network/ip_address"
+require "y2network/virtual_interface"
+require "y2network/connection_config/ip_config"
+require "y2network/connection_config/vlan"
+require "y2network/connection_config/bridge"
+require "y2network/connection_config/bonding"
+
+Yast.import "Lan"
+Yast.import "PackageSystem"
+
+TEST = "enp0s8".freeze
+D = "/etc/network/interfaces.d".freeze
+$failed = false
+
+def check(condition, label)
+  puts "#{condition ? "PASS" : "FAIL"}  #{label}"
+  $failed ||= !condition
+end
+
+def sh(cmd)
+  `#{cmd} 2>&1`
+end
+
+def read_config
+  Y2Network::Config.from(:ifupdown).config
+end
+
+# The interface is UP (not only holding the address) with the address.
+# The VirtualBox e1000 card needs about 2 s to get its link back after ifup.
+def up_with?(iface, address, timeout: 10)
+  timeout.times do
+    line = sh("ip -br a show #{iface}")
+    return true if line.split[1] == "UP" && line.include?(address)
+
+    sleep 1
+  end
+  false
+end
+
+def static_ip(str)
+  Y2Network::ConnectionConfig::IPConfig.new(Y2Network::IPAddress.from_string(str))
+end
+
+def startmode(name)
+  Y2Network::Startmode.create(name)
+end
+
+# Writes cfg (changes from old) and applies it, installing the Debian
+# packages the connection types need, as the "packages" step of yast2 lan does
+def write(old, cfg, apply: true)
+  backend = Y2Network::Backends::Ifupdown.new
+  missing = backend.packages_for(cfg).reject { |p| Yast::PackageSystem.Installed(p) }
+  unless missing.empty?
+    ok = Yast::PackageSystem.DoInstall(missing)
+    check(ok && missing.all? { |p| Yast::PackageSystem.Installed(p) },
+      "PackageSystem.DoInstall #{missing.join(" ")} (apt-get)")
+  end
+  Yast::Lan.write_only = !apply
+  result = Y2Network::ConfigWriter.for(:ifupdown).write(cfg, old)
+  result.issues.to_a.each { |i| puts "      issue: #{i.message}" }
+end
+
+def change
+  old = read_config
+  cfg = old.copy
+  yield cfg
+  write(old, cfg)
+end
+
+def add_connection(cfg, conn)
+  cfg.connections << conn
+  cfg.interfaces << Y2Network::VirtualInterface.from_connection(conn) unless cfg.interfaces.by_name(conn.name)
+end
+
+def set_static(conn, ip)
+  conn.bootproto = Y2Network::BootProtocol::STATIC
+  conn.ip = static_ip(ip)
+  conn.startmode = startmode("auto")
+end
+
+def set_port(conn)
+  conn.bootproto = Y2Network::BootProtocol::NONE
+  conn.ip = nil
+  conn.ip_aliases = []
+  conn.startmode = startmode("hotplug")
+end
+
+def show(path)
+  puts "      --- #{path}"
+  puts(File.exist?(path) ? File.read(path).gsub(/^/, "      ") : "      (absent)")
+end
+
+scenario = ARGV.first
+case scenario
+when "route"
+  change do |cfg|
+    cfg.routing.tables.first.routes << Y2Network::Route.new(
+      to: IPAddr.new("10.20.0.0/16"), gateway: IPAddr.new("192.168.50.254"),
+      interface: cfg.interfaces.by_name(TEST)
+    )
+  end
+  show("#{D}/#{TEST}")
+  check(File.read("#{D}/#{TEST}").include?("up ip route add 10.20.0.0/16 via 192.168.50.254"), "route in the file")
+  check(sh("ip route").include?("10.20.0.0/16 via 192.168.50.254 dev #{TEST}"), "route active")
+  check(read_config.routing.routes.any? { |r| r.to == IPAddr.new("10.20.0.0/16") }, "route read back")
+
+when "unroute"
+  change do |cfg|
+    cfg.routing.tables.first.routes.reject! { |r| r.to == IPAddr.new("10.20.0.0/16") }
+  end
+  check(!File.read("#{D}/#{TEST}").include?("10.20.0.0"), "route removed from the file")
+  check(!sh("ip route").include?("10.20.0.0/16"), "route no longer active")
+
+when "vlan"
+  change do |cfg|
+    vlan = Y2Network::ConnectionConfig::Vlan.new
+    vlan.name = vlan.interface = "#{TEST}.100"
+    vlan.parent_device = TEST
+    vlan.vlan_id = 100
+    set_static(vlan, "192.168.100.1/24")
+    add_connection(cfg, vlan)
+  end
+  show("#{D}/#{TEST}_100")
+  check(sh("ip -br a show #{TEST}.100").include?("192.168.100.1/24"), "VLAN #{TEST}.100 up with 192.168.100.1/24")
+  check(sh("ip -d link show #{TEST}.100").include?("vlan protocol 802.1Q id 100"), "802.1Q id 100 on #{TEST}")
+  conn = read_config.connections.by_name("#{TEST}.100")
+  check(conn && conn.vlan_id == 100 && conn.parent_device == TEST, "VLAN read back")
+
+when "unvlan"
+  change { |cfg| cfg.connections.reject! { |c| c.name == "#{TEST}.100" } }
+  check(!File.exist?("#{D}/#{TEST}_100"), "VLAN file removed")
+  check(!sh("ip link").include?("#{TEST}.100"), "VLAN link deleted")
+
+when "bridge"
+  change do |cfg|
+    set_port(cfg.connections.by_name(TEST))
+    br = Y2Network::ConnectionConfig::Bridge.new
+    br.name = br.interface = "br0"
+    br.ports = [TEST]
+    br.stp = false
+    br.forward_delay = 0
+    set_static(br, "192.168.50.1/24")
+    add_connection(cfg, br)
+  end
+  show("#{D}/#{TEST}")
+  show("#{D}/br0")
+  check(sh("ip -br a show br0").include?("192.168.50.1/24"), "br0 up with 192.168.50.1/24")
+  check(sh("ip link show #{TEST}").include?("master br0"), "#{TEST} enslaved to br0")
+  check(!sh("ip -br a show #{TEST}").include?("192.168.50.1"), "address moved off #{TEST}")
+  conn = read_config.connections.by_name("br0")
+  check(conn && conn.ports == [TEST], "bridge read back")
+
+when "unbridge"
+  change do |cfg|
+    cfg.connections.reject! { |c| c.name == "br0" }
+    set_static(cfg.connections.by_name(TEST), "192.168.50.1/24")
+  end
+  show("#{D}/#{TEST}")
+  check(!sh("ip link").include?("br0"), "br0 deleted")
+  check(!File.exist?("#{D}/br0"), "br0 file removed")
+  check(up_with?(TEST, "192.168.50.1/24"), "#{TEST} UP again with 192.168.50.1/24")
+
+when "bond"
+  change do |cfg|
+    set_port(cfg.connections.by_name(TEST))
+    bond = Y2Network::ConnectionConfig::Bonding.new
+    bond.name = bond.interface = "bond0"
+    bond.ports = [TEST]
+    bond.options = "mode=active-backup miimon=100"
+    set_static(bond, "192.168.60.1/24")
+    add_connection(cfg, bond)
+  end
+  show("#{D}/bond0")
+  check(sh("ip -br a show bond0").include?("192.168.60.1/24"), "bond0 up with 192.168.60.1/24")
+  bonding = sh("cat /proc/net/bonding/bond0")
+  check(bonding.include?("Slave Interface: #{TEST}"), "#{TEST} is a port of bond0")
+  check(bonding.include?("active-backup"), "mode active-backup")
+  conn = read_config.connections.by_name("bond0")
+  check(conn && conn.ports == [TEST] && conn.options.include?("mode=active-backup"), "bond read back")
+
+when "unbond"
+  change do |cfg|
+    cfg.connections.reject! { |c| c.name == "bond0" }
+    set_static(cfg.connections.by_name(TEST), "192.168.50.1/24")
+  end
+  check(!sh("cat /proc/net/bonding/bond0").include?("Slave Interface"), "bond0 has no port any more")
+  check(!File.exist?("#{D}/bond0"), "bond0 file removed")
+  check(up_with?(TEST, "192.168.50.1/24"), "#{TEST} UP again with 192.168.50.1/24")
+
+when "dhcp"
+  # file only: there is no DHCP server on the internal network (dhclient would wait 60 s)
+  old = read_config
+  cfg = old.copy
+  conn = cfg.connections.by_name(TEST)
+  conn.bootproto = Y2Network::BootProtocol::DHCP4
+  conn.ip = nil
+  write(old, cfg, apply: false)
+  show("#{D}/#{TEST}")
+  check(File.read("#{D}/#{TEST}").include?("iface #{TEST} inet dhcp"), "inet dhcp written")
+  check(read_config.connections.by_name(TEST).bootproto == Y2Network::BootProtocol::DHCP4, "dhcp4 read back")
+
+when "static"
+  change { |cfg| set_static(cfg.connections.by_name(TEST), "192.168.50.1/24") }
+  check(up_with?(TEST, "192.168.50.1/24"), "#{TEST} UP with 192.168.50.1/24")
+
+when "status"
+  puts sh("ip -br a; ip route; ifquery --state")
+  Dir.glob("#{D}/*").sort.each { |f| show(f) }
+
+else
+  abort "usage: #{$PROGRAM_NAME} route|unroute|vlan|unvlan|bridge|unbridge|bond|unbond|dhcp|static|status"
+end
+
+check(sh("ip -br a show enp0s3").include?("10.0.2.15"), "enp0s3 (SSH access) untouched") unless scenario == "status"
+exit($failed ? 1 : 0)

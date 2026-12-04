@@ -213,6 +213,26 @@ Test réel `yast2 lan` (2026-12-04), enp0s8 en statique 192.168.50.1/24, démarr
   NetworkManager voit enp0s8 « connected (externally) » et ne la gère pas ;
 - `systemctl restart networking` : enp0s3 (allow-hotplug) et enp0s8 (auto) reviennent ;
 - redémarrage de la VM : enp0s8 a 192.168.50.1/24 au boot, `networking.service` actif.
+Scénarios sur enp0s8 (`scripts/07-vm-scenarios.rb`, code YaST sans interface, configuration appliquée
+pour de vrai, contrôle du fichier, de `ip` et de la relecture) — tous OK le 2026-12-04 :
+
+| Scénario | Vérifié |
+|----------|---------|
+| route / unroute | `up ip route add 10.20.0.0/16 via 192.168.50.254` écrit, route active, relue ; puis retirée |
+| vlan / unvlan | paquet `vlan` installé par `PackageSystem` (apt-get) ; `enp0s8.100` 802.1Q id 100 en 192.168.100.1/24 ; supprimé (lien et fichier) |
+| bridge / unbridge | `bridge-utils` installé ; br0 192.168.50.1/24 avec enp0s8 en port (`inet manual`), **tient au redémarrage** ; supprimé, enp0s8 retrouve son adresse |
+| bond / unbond | `ifenslave` installé ; bond0 active-backup 192.168.60.1/24, enp0s8 port ; supprimé |
+| dhcp | `inet dhcp` écrit et relu (non appliqué : pas de serveur DHCP sur le réseau interne) |
+| static | retour DHCP → statique, enp0s8 de nouveau active |
+
+Corrections issues de ces tests (yast-network) :
+- `Backends::Ifupdown#packages_for` + `Lan.Packages` : l'étape « paquets » de yast2 lan installe
+  `bridge-utils`, `ifenslave`, `vlan`, `wpasupplicant` selon les types de connexion utilisés ;
+- après `ifdown`, les adresses globales des interfaces modifiées sont vidées (`ip address flush`) :
+  sinon une configuration modifiée sans être appliquée, ou un `ifup` précédent en échec, faisait échouer
+  `ifup` (« RTNETLINK answers: File exists ») ;
+- un fichier de `interfaces.d` vidé par la suppression d'une interface est effacé.
+
 Messages sans conséquence dans le y2log : `network.service` (alias SUSE) introuvable,
 `.sysconfig.windowmanager.KDE_USE_IPV6`, lecture de `dev_port` dans `/sys/class_net/…` (upstream).
 
