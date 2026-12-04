@@ -1,0 +1,153 @@
+# yast2 lan sur Debian 12 — inventaire des fonctions
+
+Objectif : toutes les fonctions réseau du YaST de SUSE (SLE 15 SP6) disponibles sur Debian 12,
+sans réglage particulier. Inventaire fait le 2026-12-04 à partir du code de yast-network
+(65 widgets, 11 types d'interface, 5 clients en ligne de commande) et vérifié sur la VM Debian 12.
+
+Légende :
+- ✅ **VM** : fonctionne, vérifié en réel sur la VM (configuration appliquée, et redémarrage quand c'est indiqué)
+- ✅ **tests** : fonctionne d'après les tests rspec, pas encore vérifié en réel
+- ⚠️ : partiel, ou code présent mais jamais testé sur Debian
+- ❌ : manque, ou mauvais comportement sur Debian — à corriger
+- — : sans objet sur Debian / sur PC
+
+## 1. Vue d'ensemble
+
+| Fonction | État | Remarque |
+|---|---|---|
+| Liste des cartes (détection hwinfo) | ✅ VM | 6 cartes Intel détectées |
+| Ajouter / modifier / supprimer une interface | ✅ VM | écran `yast2 lan` + scénarios |
+| Type Ethernet | ✅ VM | statique, DHCP, redémarrage |
+| Type Bond | ✅ VM | active-backup, **LACP 802.3ad réel** (négociation, panne de lien, redémarrage) |
+| Type Bridge | ✅ VM | port + redémarrage |
+| Type VLAN | ✅ VM | 802.1Q id 100 |
+| Type Wi-Fi | ⚠️ | seulement ESSID + WPA-PSK ; pas de carte Wi-Fi dans la VM (voir § 7) |
+| Type Dummy | ❌ | l'interface n'est pas créée (`ip link add … type dummy` manquant) |
+| Type TUN / TAP | ❌ | interface non créée ; propriétaire / groupe ignorés |
+| Type InfiniBand (IPoIB) | ⚠️ | adresse écrite ; mode IPoIB non écrit ; pas de matériel pour tester |
+| Types s390 (qeth, ctc, lcs, hsi, ficon) | — | mainframe IBM uniquement |
+
+## 2. Onglet Général
+
+| Fonction | État | Remarque |
+|---|---|---|
+| Activation « au démarrage » | ✅ VM | `auto` |
+| Activation « au branchement » (hotplug) | ✅ VM | `allow-hotplug` |
+| Activation « manuelle » | ✅ VM | aucune ligne `auto` |
+| Activation « jamais » (off) | ⚠️ | même résultat que « manuelle » : `ifup` à la main reste possible |
+| Activation « à la connexion du câble » (ifplugd) + priorité | ⚠️ | écrit comme `allow-hotplug` ; priorité ignorée |
+| Activation « sur NFSroot » | ⚠️ | écrit comme `auto` |
+| MTU | ✅ tests | |
+| Zone de pare-feu | ⚠️ | passe par firewalld, absent par défaut sur Debian (nftables) ; jamais testé |
+| Nom de l'interface / renommage udev (MAC ou bus) | ⚠️ | règles udev génériques, jamais testées sur Debian |
+| Mode IPoIB (connected / datagram) | ❌ | non écrit |
+
+## 3. Onglet Adresse
+
+| Fonction | État | Remarque |
+|---|---|---|
+| Pas d'adresse (port de bond / bridge) | ✅ VM | `inet manual` |
+| DHCP IPv4 | ✅ VM | bail obtenu, redémarrage, libération du bail |
+| DHCP IPv6 / IPv4+IPv6 | ⚠️ | `inet6 dhcp` / `auto` écrit ; pas de serveur DHCPv6 pour tester |
+| Zeroconf / DHCP+Zeroconf (autoip) | ❌ | `inet ipv4ll` écrit, mais `avahi-autoipd` n'est pas installé |
+| iBFT | ❌ | écrit comme `manual` |
+| Adresse statique, masque ou préfixe | ✅ VM | |
+| Nom d'hôte associé à l'adresse (`/etc/hosts`) | ⚠️ | module Host générique, jamais testé |
+| Adresses supplémentaires (+ libellé `eth0:N`) | ✅ tests | lignes `auto` des alias gérées |
+| Adresse distante (point à point) | ⚠️ | `pointopoint` écrit, pas de test dédié |
+| ID et carte parente du VLAN | ✅ VM | |
+
+## 4. Onglet Matériel
+
+| Fonction | État | Remarque |
+|---|---|---|
+| Module noyau et ses options | ⚠️ | `/etc/modprobe.d` générique, jamais testé |
+| Options ethtool | ❌ | ni lues ni écrites |
+| Bouton « faire clignoter » | ⚠️ | demande le paquet `ethtool`, non installé automatiquement |
+
+## 5. Onglets Bond et Bridge
+
+| Fonction | État | Remarque |
+|---|---|---|
+| Ports du bond | ✅ VM | ports passés « sans adresse » comme sur SUSE |
+| Options du bond (7 modes proposés, texte libre) | ✅ VM | 802.3ad + `lacp_rate`, `xmit_hash_policy`, `miimon` ; active-backup |
+| Paquet `ifenslave` installé automatiquement | ✅ VM | |
+| `bond-master` sur les ports quand la liste change | ⚠️ | non mis à jour (cas `bond-slaves none`) |
+| Ports du bridge, STP, délai | ✅ VM | `bridge-utils` installé automatiquement |
+
+## 6. Onglet Nom d'hôte / DNS
+
+| Fonction | État | Remarque |
+|---|---|---|
+| Nom d'hôte statique | ⚠️ | `/etc/hostname` + `hostname` ; jamais testé en réel |
+| Nom d'hôte fourni par DHCP | ❌ | non pris en charge (option grisée hors wicked) |
+| « Modifier la configuration DNS » : Seulement manuellement / Politique par défaut / Personnalisée | ❌ | pensé pour `netconfig` (SUSE) : sur Debian la politique lue s'affiche en « personnalisée », et « Seulement manuellement » réécrit quand même `/etc/resolv.conf` |
+| Serveurs DNS et domaines de recherche | ✅ tests | `/etc/resolv.conf`, `dns-*` (resolvconf), systemd-resolved ; jamais testé en réel |
+
+## 7. Wi-Fi
+
+| Fonction | État | Remarque |
+|---|---|---|
+| ESSID | ✅ tests | `wpa-ssid` |
+| WPA-PSK | ✅ tests | `wpa-psk` |
+| Ouvert (sans chiffrement) | ⚠️ | |
+| WEP (clés) | ❌ | non écrit |
+| WPA-EAP (TLS, TTLS, PEAP, identité, certificats) | ❌ | non écrit |
+| Mode (géré, ad-hoc, maître) | ❌ | non écrit |
+| Réglages experts (canal, débit, point d'accès) | ❌ | non écrits |
+| Recherche des réseaux (bouton Scan) | ⚠️ | demande `wireless-tools` |
+
+Pas de carte Wi-Fi dans la VM : ce qui sera ajouté ne pourra être vérifié que par les tests, ou sur une
+machine qui a une carte Wi-Fi.
+
+## 8. Onglet Routage
+
+| Fonction | État | Remarque |
+|---|---|---|
+| Passerelle par défaut IPv4 (+ carte) | ✅ tests | option `gateway` |
+| Passerelle par défaut IPv6 | ⚠️ | `ip -6 route add default`, jamais testé |
+| Table de routage : ajout, suppression, options | ✅ VM | `up ip route add …` |
+| Transfert IPv4 / IPv6 | ⚠️ | sysctl générique, jamais testé en réel |
+
+## 9. Options globales
+
+| Fonction | État | Remarque |
+|---|---|---|
+| Méthode de configuration réseau (backend) | ⚠️ | liste ifupdown, NetworkManager s'il est installé, et « désactivé » ; passer à NetworkManager ou à « désactivé » n'a pas été testé, et « désactivé » écrit les fichiers sysconfig de SUSE |
+| Activer / désactiver IPv6 | ⚠️ | sysctl OK ; écrit aussi un réglage KDE de SUSE (erreur sans effet) |
+| Options du client DHCP : identifiant client, nom d'hôte envoyé, route par défaut via DHCP | ❌ | écrites dans `/etc/sysconfig/network/dhcp` (fichier SUSE inutile sur Debian) au lieu de `/etc/dhcp/dhclient.conf` |
+
+## 10. Ligne de commande
+
+| Commande | État | Remarque |
+|---|---|---|
+| `yast lan list`, `yast lan show` | ✅ VM | |
+| `yast lan edit` | ✅ VM | adresse modifiée et appliquée |
+| `yast lan add`, `yast lan delete` | ⚠️ | non testés |
+| `yast routing list / show / ip-forwarding show` | ✅ VM | |
+| `yast routing add / delete` | ✅ VM | **corrigé** : appelait l'écrivain wicked et `/sbin/netconfig` (plantage) |
+| `yast dns list` | ✅ VM | |
+| `yast dns edit` | ⚠️ | non testé |
+| `yast host list` | ✅ VM | |
+| `yast remote` (bureau à distance VNC) | — | repose sur des outils SUSE (vncmanager) ; hors périmètre réseau |
+| Avertissement « Cannot find termcap » | ⚠️ | quand `TERM` n'est pas défini (SSH sans terminal) ; sans effet |
+
+## 11. Hors périmètre
+
+| Fonction | État |
+|---|---|
+| AutoYaST (profils `networking`) | — |
+| Proposition réseau de l'installeur SUSE | — |
+| Client `remote` (VNC) | — |
+
+## Priorités proposées
+
+1. **DNS** : faire correspondre les choix de l'onglet (« Seulement manuellement », « Politique par défaut »)
+   au fonctionnement de Debian, puis tester en réel avec le nom d'hôte.
+2. **Options du client DHCP** → `/etc/dhcp/dhclient.conf` ; ne plus créer `/etc/sysconfig/network/dhcp`.
+3. **Options ethtool** (et installation du paquet `ethtool`).
+4. **Interfaces dummy, TUN et TAP**.
+5. **Changement de backend** (NetworkManager, désactivé) sans fichiers SUSE.
+6. **Wi-Fi complet** (WEP, WPA-EAP, mode, réglages experts) — vérifiable seulement par les tests.
+7. Le reste des ⚠️ : vérifications en réel (renommage udev, transfert IP, passerelle IPv6, `yast lan add/delete`,
+   `yast dns edit`, module noyau), sans changement de code attendu.
