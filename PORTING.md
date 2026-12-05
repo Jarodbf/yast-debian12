@@ -325,6 +325,19 @@ STARTMODE=ifplugd de SUSE → **paquet Debian `ifplugd`** (ajouté à `Lan.Packa
 - Sur la VM, `ifplugd.service` démarre après `network-online.target` : il attend `NetworkManager-wait-online`
   (60 s, à cause des ports du partenaire LACP gérés par NetworkManager avant leur passage dans le netns).
 
+### Vérifications restantes (2026-12-05)
+- **MTU** : ifupdown ne règle le MTU que s'il a l'option `mtu` ; quand YaST la retire, l'écrivain remet
+  1500 (`ip link set … mtu 1500`) après `ifdown` (sauf InfiniBand, dont la valeur par défaut diffère).
+- **Ports virtuels d'un bond** (dummy, VLAN, TAP…) : YaST met tous les ports en « hotplug » (wicked crée
+  les ports virtuels à la demande). Avec ifupdown, `allow-hotplug` ne se déclenche jamais pour un
+  périphérique qui n'existe pas encore, et ifenslave ne peut rattacher depuis `bond-slaves` qu'un port
+  existant. Un port virtuel est donc écrit `auto` avec `bond-master <bond>` (son propre `ifup` le crée et
+  le rattache) et n'est plus listé dans `bond-slaves` ; le lecteur réunit `bond-slaves` et les `bond-master`.
+- **Module VNC** (`org.opensuse.yast.Remote.desktop`) : `Hidden=true`, le centre de contrôle ne l'affiche
+  plus ; `yast remote` existe toujours.
+- Pilotage ncurses dans tmux : Échap seul vaut « Annuler » ; les raccourcis passent par `M-<lettre>`
+  (Alt), les boutons par les touches de fonction affichées en bas.
+
 ### Centre de contrôle `yast` : premier groupe vide (2026-12-05)
 `clients/menu.rb` (yast-yast2) calculait le groupe affiché à l'ouverture avant de retirer les groupes
 sans module. Sur Debian le premier groupe de la liste est vide : il était caché, mais c'est lui qui

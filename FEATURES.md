@@ -17,6 +17,7 @@ Légende :
 |---|---|---|
 | Liste des cartes (détection hwinfo) | ✅ VM | 6 cartes Intel détectées |
 | Ajouter / modifier / supprimer une interface | ✅ VM | écran `yast2 lan` + scénarios |
+| Installation des paquets nécessaires (fenêtre « These packages need to be installed ») | ✅ VM | parcours complet dans le vrai `yast2 lan` (ncurses) : choix « On Cable Connection », fenêtre de confirmation, [Install], ifplugd installé par apt, configuration écrite et appliquée |
 | Type Ethernet | ✅ VM | statique, DHCP, redémarrage |
 | Type Bond | ✅ VM | active-backup, **LACP 802.3ad réel** (négociation, panne de lien, redémarrage) |
 | Type Bridge | ✅ VM | port + redémarrage |
@@ -37,7 +38,7 @@ Légende :
 | Activation « jamais » (off) | — | pas d'équivalent ifupdown : même résultat que « manuelle » (`ifup` à la main reste possible) |
 | Activation « à la connexion du câble » (ifplugd) + priorité | ✅ VM | **corrigé** : paquet Debian `ifplugd` (installé automatiquement), interface listée dans `INTERFACES` de `/etc/default/ifplugd`, sans ligne `auto` ; câble débranché → interface déconfigurée, rebranché → reconfigurée, tenu au redémarrage ; **priorité** appliquée par le script `/etc/ifplugd/action.d/yast-priority` (seule l'interface câblée de plus haute priorité est configurée, bascule vérifiée dans les deux sens) ; un changement de priorité seul est maintenant vu comme une modification |
 | Activation « sur NFSroot » | — | pas d'équivalent : écrit comme `auto` ; l'interface de la racine NFS n'est jamais arrêtée par YaST (détection `findmnt`) |
-| MTU | ✅ tests | |
+| MTU | ✅ VM | appliqué, tenu au redémarrage ; **corrigé** : retirer le MTU remet 1500 tout de suite (ifupdown ne touche pas au MTU sans option `mtu`) |
 | Zone de pare-feu | ✅ VM | **corrigé** : firewalld (paquet Debian, moteur nftables) ; les zones sont proposées même sans firewalld, qui est alors installé par apt quand une zone est choisie ; zone tenue au redémarrage, retour à la zone par défaut ; changer seulement la zone ne redémarre pas l'interface |
 | Nom de l'interface / renommage udev (MAC ou bus) | ✅ VM | règle MAC dans `70-persistent-net.rules`, bloc renommé ; nouveau nom actif et adressé après redémarrage, puis retour au nom d'origine |
 | Mode IPoIB (connected / datagram) | ✅ tests | **corrigé** : `pre-up echo <mode> > /sys/class/net/$IFACE/mode` (pas d'option ifupdown) ; mode par défaut = pas de ligne |
@@ -53,7 +54,7 @@ Légende :
 | iBFT | — | pas d'équivalent ifupdown : sur Debian, l'interface iBFT est configurée par open-iscsi dans l'initramfs ; écrit comme `manual` (YaST n'y touche pas) |
 | Adresse statique, masque ou préfixe | ✅ VM | |
 | Nom d'hôte associé à l'adresse (`/etc/hosts`) | ✅ VM | **corrigé** : la ligne n'était jamais écrite par l'écrivain ifupdown ; ajoutée, mise à jour, retirée avec l'interface |
-| Adresses supplémentaires (+ libellé `eth0:N`) | ✅ tests | lignes `auto` des alias gérées |
+| Adresses supplémentaires (+ libellé `eth0:N`) | ✅ VM | alias `enp0s8:1` actif avec son libellé, tenu au redémarrage, retiré proprement |
 | Adresse distante (point à point) | ✅ tests | `pointopoint` écrit ; pas de lien point à point dans la VM |
 | ID et carte parente du VLAN | ✅ VM | |
 
@@ -72,7 +73,7 @@ Légende :
 | Ports du bond | ✅ VM | ports passés « sans adresse » comme sur SUSE |
 | Options du bond (7 modes proposés, texte libre) | ✅ VM | 802.3ad + `lacp_rate`, `xmit_hash_policy`, `miimon` ; active-backup |
 | Paquet `ifenslave` installé automatiquement | ✅ VM | |
-| `bond-master` sur les ports quand la liste change | ✅ tests | **corrigé** : ajouté / retiré sur les ports (cas `bond-slaves none`) |
+| Ajout / retrait d'un port de bond, `bond-master` | ✅ VM | **corrigé** : ajouté / retiré sur les ports (cas `bond-slaves none`) ; un port virtuel (dummy, VLAN…) porte `bond-master` et `auto` au lieu d'être dans `bond-slaves` (ifenslave ne peut pas rattacher un port qui n'existe pas encore) ; ajout, redémarrage, retrait vérifiés sur un bond de test avec un port dummy |
 | Ports du bridge, STP, délai | ✅ VM | `bridge-utils` installé automatiquement |
 
 ## 6. Onglet Nom d'hôte / DNS
@@ -130,7 +131,8 @@ Carte Wi-Fi dans la VM depuis le 2026-12-05 : clé USB Realtek RTL8188EUS (`wlxd
 | `yast dns list` | ✅ VM | |
 | `yast dns edit` | ✅ VM | serveurs et nom d'hôte ; `DNS.Write` (utilisé par d'autres modules YaST) passe aussi par ifupdown |
 | `yast host list` | ✅ VM | |
-| `yast remote` (bureau à distance VNC) | — | repose sur des outils SUSE (vncmanager) ; hors périmètre réseau |
+| Écran « Hostnames » (`yast2 host`) | ✅ VM | ajout, modification, suppression d'une entrée de `/etc/hosts` dans le vrai écran ncurses ; confirmation pour les entrées système ; comme sur SUSE, le fichier est réécrit (les commentaires remontent en tête) |
+| `yast remote` (bureau à distance VNC) | — | repose sur des outils SUSE (vncmanager) ; hors périmètre réseau ; **masqué** du centre de contrôle `yast` (`Hidden=true`) |
 | Avertissement « Cannot find termcap » | — | message de ncurses quand `TERM` n'est pas défini (SSH sans terminal) ; sans effet |
 
 ## 11. Hors périmètre
@@ -158,3 +160,6 @@ Carte Wi-Fi dans la VM depuis le 2026-12-05 : clé USB Realtek RTL8188EUS (`wlxd
    firewalld par YaST, zone appliquée, redémarrage, changement de zone et retour à la zone par défaut).
 10. ~~**Activation à la connexion du câble (ifplugd)**~~ : fait le 2026-12-05 (`scripts/16-startmode.rb` : installation
     d'ifplugd, câble débranché / rebranché, redémarrage, priorités entre enp0s8 et une paire veth, retour à `auto`).
+11. ~~**Vérifications restantes**~~ : fait le 2026-12-05 (scénarios `mtu`, `alias`, `bondadd`, `bonddel` avec
+    redémarrage ; écrans `yast2 host` et fenêtre d'installation pilotés dans tmux). 2 corrections : MTU retiré,
+    ports virtuels de bond. Module VNC masqué du centre de contrôle.

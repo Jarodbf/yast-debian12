@@ -10,7 +10,8 @@
 # Scénarios : route unroute vlan unvlan bridge unbridge bond unbond lacp lacp2 lacp2-check lacp2-failover
 #   unlacp2 ethtool ethtool-check unethtool virtual virtual-check unvirtual dhcp dhcp-live
 #   dhcp-check forwarding unforwarding ipv6gw unipv6gw hosts module unmodule ipv6off ipv6on
-#   rename rename-check unrename static status
+#   rename rename-check unrename mtu mtu-check unmtu alias alias-check unalias bondadd bondadd-check bonddel undummy
+#   static status
 require "yast"
 require "y2network/config"
 require "y2network/config_writer"
@@ -513,12 +514,86 @@ when "static"
   check(!dhcp_address?, "no DHCP address left on #{TEST}")
   check(!dhclient_running?, "no dhclient left for #{TEST} (lease released)")
 
+when "mtu", "mtu-check"
+  if scenario == "mtu"
+    change { |cfg| cfg.connections.by_name(TEST).mtu = 1400 }
+    show("#{D}/#{TEST}")
+    check(File.read("#{D}/#{TEST}") =~ /^\s+mtu 1400$/, "mtu 1400 in the file")
+  end
+  check(sh("ip link show #{TEST}").include?(" mtu 1400 "), "#{TEST}: mtu 1400 active")
+  check(up_with?(TEST, "192.168.50.1/24", timeout: 30), "#{TEST} UP with 192.168.50.1/24")
+  check(read_config.connections.by_name(TEST).mtu == 1400, "mtu read back")
+
+when "unmtu"
+  change { |cfg| cfg.connections.by_name(TEST).mtu = nil }
+  check(File.read("#{D}/#{TEST}") !~ /mtu/, "mtu removed from the file")
+  check(sh("ip link show #{TEST}").include?(" mtu 1500 "), "#{TEST}: back to mtu 1500")
+  check(up_with?(TEST, "192.168.50.1/24"), "#{TEST} UP with 192.168.50.1/24")
+
+when "alias", "alias-check"
+  if scenario == "alias"
+    change do |cfg|
+      ip = Y2Network::ConnectionConfig::IPConfig.new(
+        Y2Network::IPAddress.from_string("192.168.51.1/24"), id: "_0", label: "1"
+      )
+      cfg.connections.by_name(TEST).ip_aliases = [ip]
+    end
+    show("#{D}/#{TEST}")
+    check(File.read("#{D}/#{TEST}") =~ /^iface #{TEST}:1 inet static\n\s+address 192.168.51.1\/24/,
+      "#{TEST}:1 stanza written")
+  end
+  check(sh("ip -4 a show #{TEST}") =~ /inet 192\.168\.51\.1\/24 .*#{TEST}:1/, "192.168.51.1/24 active, label #{TEST}:1")
+  check(up_with?(TEST, "192.168.50.1/24", timeout: 30), "main address 192.168.50.1/24 kept")
+  conn = read_config.connections.by_name(TEST)
+  check(conn.ip_aliases.map { |i| [i.address.to_s, i.label] } == [["192.168.51.1/24", "1"]], "alias read back")
+
+when "unalias"
+  change { |cfg| cfg.connections.by_name(TEST).ip_aliases = [] }
+  check(!File.read("#{D}/#{TEST}").include?("#{TEST}:1"), "#{TEST}:1 stanza removed")
+  check(!sh("ip -4 a show #{TEST}").include?("192.168.51.1"), "192.168.51.1 no longer active")
+  check(up_with?(TEST, "192.168.50.1/24"), "#{TEST} UP with 192.168.50.1/24")
+
+when "bondadd", "bondadd-check"
+  # needs the "bond" scenario first; a dummy interface is the second port
+  if scenario == "bondadd"
+    change do |cfg|
+      dummy = Y2Network::ConnectionConfig::Dummy.new
+      dummy.name = dummy.interface = "dm0"
+      set_port(dummy)
+      add_connection(cfg, dummy)
+      cfg.connections.by_name("bond0").ports = [TEST, "dm0"]
+    end
+    show("#{D}/bond0")
+    show("#{D}/dm0")
+  end
+  bonding = sh("cat /proc/net/bonding/bond0")
+  check(bonding.include?("Slave Interface: #{TEST}") && bonding.include?("Slave Interface: dm0"),
+    "bond0 ports: #{TEST} and dm0")
+  check(up_with?("bond0", "192.168.60.1/24"), "bond0 UP with 192.168.60.1/24")
+  check(read_config.connections.by_name("bond0").ports.sort == ["dm0", TEST].sort, "ports read back")
+
+when "bonddel"
+  change { |cfg| cfg.connections.by_name("bond0").ports = [TEST] }
+  show("#{D}/bond0")
+  show("#{D}/dm0")
+  bonding = sh("cat /proc/net/bonding/bond0")
+  check(bonding.include?("Slave Interface: #{TEST}") && !bonding.include?("Slave Interface: dm0"),
+    "bond0 ports: #{TEST} only")
+  check(!sh("ip link show dm0").include?("master bond0"), "dm0 released by bond0")
+  check(!File.read("#{D}/dm0").include?("bond-master"), "no bond-master left on dm0")
+  check(up_with?("bond0", "192.168.60.1/24"), "bond0 UP with 192.168.60.1/24")
+  check(read_config.connections.by_name("bond0").ports == [TEST], "ports read back")
+
+when "undummy"
+  change { |cfg| cfg.connections.reject! { |c| c.name == "dm0" } }
+  check(!sh("ip link").include?("dm0"), "dm0 deleted")
+
 when "status"
   puts sh("ip -br a; ip route; ifquery --state")
   Dir.glob("#{D}/*").sort.each { |f| show(f) }
 
 else
-  abort "usage: #{$PROGRAM_NAME} route|unroute|vlan|unvlan|bridge|unbridge|bond|unbond|dhcp|dhcp-live|dhcp-check|lacp|lacp2|lacp2-check|lacp2-failover|unlacp2|ethtool|ethtool-check|unethtool|virtual|virtual-check|unvirtual|forwarding|unforwarding|ipv6gw|unipv6gw|hosts|module|unmodule|ipv6off|ipv6on|rename|rename-check|unrename|static|status"
+  abort "usage: #{$PROGRAM_NAME} route|unroute|vlan|unvlan|bridge|unbridge|bond|unbond|dhcp|dhcp-live|dhcp-check|lacp|lacp2|lacp2-check|lacp2-failover|unlacp2|ethtool|ethtool-check|unethtool|virtual|virtual-check|unvirtual|forwarding|unforwarding|ipv6gw|unipv6gw|hosts|module|unmodule|ipv6off|ipv6on|rename|rename-check|unrename|mtu|mtu-check|unmtu|alias|alias-check|unalias|bondadd|bondadd-check|bonddel|undummy|static|status"
 end
 
 check(sh("ip -br a show enp0s3").include?("10.0.2.15"), "enp0s3 (SSH access) untouched") unless scenario == "status"
