@@ -35,7 +35,7 @@ Légende :
 | Activation « au branchement » (hotplug) | ✅ VM | `allow-hotplug` |
 | Activation « manuelle » | ✅ VM | aucune ligne `auto` |
 | Activation « jamais » (off) | — | pas d'équivalent ifupdown : même résultat que « manuelle » (`ifup` à la main reste possible) |
-| Activation « à la connexion du câble » (ifplugd) + priorité | — | pas d'équivalent ifupdown : écrit comme `allow-hotplug` ; priorité ignorée |
+| Activation « à la connexion du câble » (ifplugd) + priorité | ✅ VM | **corrigé** : paquet Debian `ifplugd` (installé automatiquement), interface listée dans `INTERFACES` de `/etc/default/ifplugd`, sans ligne `auto` ; câble débranché → interface déconfigurée, rebranché → reconfigurée, tenu au redémarrage ; **priorité** appliquée par le script `/etc/ifplugd/action.d/yast-priority` (seule l'interface câblée de plus haute priorité est configurée, bascule vérifiée dans les deux sens) ; un changement de priorité seul est maintenant vu comme une modification |
 | Activation « sur NFSroot » | — | pas d'équivalent : écrit comme `auto` ; l'interface de la racine NFS n'est jamais arrêtée par YaST (détection `findmnt`) |
 | MTU | ✅ tests | |
 | Zone de pare-feu | ✅ VM | **corrigé** : firewalld (paquet Debian, moteur nftables) ; les zones sont proposées même sans firewalld, qui est alors installé par apt quand une zone est choisie ; zone tenue au redémarrage, retour à la zone par défaut ; changer seulement la zone ne redémarre pas l'interface |
@@ -151,8 +151,10 @@ Carte Wi-Fi dans la VM depuis le 2026-12-05 : clé USB Realtek RTL8188EUS (`wlxd
 6. ~~**Wi-Fi complet**~~ : fait le 2026-12-05 (`scripts/12-wifi-options-test.sh`, 34 contrôles OK sur la vraie carte Wi-Fi ; connexion WPA2 réelle).
 7. ~~**Vérifications en réel**~~ : fait le 2026-12-05 (scénarios `forwarding`, `ipv6gw`, `hosts`, `module`, `ipv6off/on`,
    `rename` + `rename-check` après redémarrage + `unrename`). 4 corrections : `/etc/hosts`, `bond-master`, options de
-   module, réglage KDE. Restent sans équivalent (—) : activations off / ifplugd / NFSroot.
+   module, réglage KDE. Restent sans équivalent (—) : activations off / NFSroot (ifplugd : voir 10).
 8. ~~**Derniers ❌**~~ : fait le 2026-12-05 (`scripts/14-zeroconf-dhcp-hostname.sh`, 8 contrôles OK sur la VM) :
    Zeroconf et DHCP+Zeroconf, nom d'hôte par DHCP, mode IPoIB (tests rspec) ; iBFT sans équivalent.
 9. ~~**Zone de pare-feu avec firewalld**~~ : fait le 2026-12-05 (`scripts/15-firewall-zone.rb` : installation de
    firewalld par YaST, zone appliquée, redémarrage, changement de zone et retour à la zone par défaut).
+10. ~~**Activation à la connexion du câble (ifplugd)**~~ : fait le 2026-12-05 (`scripts/16-startmode.rb` : installation
+    d'ifplugd, câble débranché / rebranché, redémarrage, priorités entre enp0s8 et une paire veth, retour à `auto`).

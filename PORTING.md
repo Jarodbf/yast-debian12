@@ -308,6 +308,23 @@ une notion de firewalld, et le code pare-feu de YaST (`y2firewall`) ne parle qu'
   « public », la zone par défaut : ssh, dhcpv6-client). Ne pas activer `nftables.service` en même temps.
 - Sur SUSE (pas de `/etc/debian_version`), l'écran garde « Firewall is not installed. ».
 
+### Activation « à la connexion du câble » : ifplugd (2026-12-05)
+STARTMODE=ifplugd de SUSE → **paquet Debian `ifplugd`** (ajouté à `Lan.Packages`).
+- L'interface est listée dans `INTERFACES` de `/etc/default/ifplugd` et n'a ni `auto` ni `allow-hotplug` :
+  le démon lance `ifup` quand un câble est branché, `ifdown` quand il est retiré (`/etc/ifplugd/action.d/ifupdown`).
+  YaST ne garde que ses propres noms dans la liste ; `auto` / `all` ne sont pas touchés.
+- `Lan.Write` arrête le démon des interfaces modifiées avant `ifdown` (avec `-q`, l'arrêt ne déconfigure pas),
+  ne lance pas `ifup` lui-même sur ces interfaces, puis redémarre `ifplugd.service`.
+- **Priorité** (IFPLUGD_PRIORITY ≠ 0 : une seule interface active, la câblée de plus haute priorité) : script
+  `/etc/ifplugd/action.d/yast-priority`, écrit par YaST, qui déconfigure les autres en gardant leur lien levé
+  (pour voir le câble). Les priorités sont sur sa ligne `# YAST_IFPLUGD_PRIORITIES=` (dpkg-reconfigure ne garde
+  pas les commentaires de `/etc/default/ifplugd`). Pour l'interface de l'événement, le script se fie à ifplugd
+  et non au `carrier`, encore en renégociation juste après `ifup`.
+- Bug corrigé aussi pour SUSE : la priorité n'entrait pas dans l'égalité (`Yast2::Equatable`) ; une priorité
+  changée seule n'était jamais écrite.
+- Sur la VM, `ifplugd.service` démarre après `network-online.target` : il attend `NetworkManager-wait-online`
+  (60 s, à cause des ports du partenaire LACP gérés par NetworkManager avant leur passage dans le netns).
+
 ### Centre de contrôle `yast` : premier groupe vide (2026-12-05)
 `clients/menu.rb` (yast-yast2) calculait le groupe affiché à l'ouverture avant de retirer les groupes
 sans module. Sur Debian le premier groupe de la liste est vide : il était caché, mais c'est lui qui
