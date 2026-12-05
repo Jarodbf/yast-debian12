@@ -18,7 +18,7 @@
 #   smoke           test rapide sans UI : Ruby -> YaST -> SCR -> agent .probe
 #   storage-compat  remplacement minimal de yast2-storage-ng   -> yast2-storage-compat-deb12
 #   network         yast2-network                           -> yast2-network-deb12
-#   network-test    tests rspec du backend ifupdown
+#   network-test    tests rspec des backends ifupdown et NetworkManager
 #
 # Organisation :
 #   /work/src/<dépôt>     sources git (patchées, versionnées)
@@ -370,7 +370,8 @@ step_network-test() {
     locale-gen
   fi
   # les tests YaST s'appellent *_test.rb (rspec ne cherche que *_spec.rb par défaut)
-  ( cd "$B/yast-network" && rspec --format documentation test/y2network/ifupdown/*_test.rb test/y2network/backends/ifupdown_test.rb )
+  ( cd "$B/yast-network" && rspec --format documentation test/y2network/ifupdown/*_test.rb test/y2network/backends/ifupdown_test.rb \
+      test/y2network/network_manager/*_test.rb test/y2network/network_manager/connection_config_writers/*_test.rb )
 }
 
 step_smoke() {

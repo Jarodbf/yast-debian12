@@ -28,7 +28,8 @@ switch_to() {
     require "yast"; require "y2network/config"; require "y2network/config_writer"
     Yast.import "Lan"; Yast.import "NetworkService"
     Yast::Lan.write_only = false
-    old = Y2Network::Config.from(:ifupdown).config
+    # as yast2 lan: the NetworkManager profiles are read when it is the backend
+    old = Y2Network::Config.from(Y2Network::Config.system_source).config
     old.backend = Yast::NetworkService.cached_name || :none
     cfg = old.copy
     cfg.backend = ARGV[0].to_sym

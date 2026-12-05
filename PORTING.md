@@ -372,6 +372,65 @@ Clé USB Realtek RTL8188EUS (0bda:8179) passée à la VM par un filtre USB Virtu
   carte déclarée dans `/etc/network/interfaces` par YaST, NetworkManager la laisse de toute façon.
 - YaST détecte la clé (`.probe.netcard`, type Wi-Fi) ; le socle YaST fonctionne à l'identique sur 6.12.
 
+### Backend NetworkManager complet (2026-12-05)
+Sur SUSE, en mode NetworkManager, YaST grise la vue d'ensemble, le DNS et le routage. Sur Debian,
+YaST lit et écrit les profils « keyfile » de NetworkManager (nouveaux fichiers dans
+`src/lib/y2network/network_manager/`) :
+- `keyfile.rb` : fichier INI qui garde l'ordre, les commentaires et les clés inconnues ; une section
+  vide écrite par NetworkManager (`[proxy]`) est gardée, une section vidée par YaST est retirée ;
+  noms longs des réglages acceptés (`802-3-ethernet`, `802-11-wireless`, `802-11-wireless-security`).
+- `profiles.rb` : profils de `/etc/NetworkManager/system-connections` et de `/run` (tous les noms de
+  fichier, sauf fichiers cachés et sauvegardes `~`, `.bak`, `.dpkg-*`…). Profil choisi pour une carte :
+  par nom d'interface, sinon par connexion active, sinon par adresse MAC ; à égalité, l'actif, puis
+  celui qui démarre seul, puis la plus haute priorité, puis celui de `/etc`.
+- `profile_reader.rb` / `profile_writer.rb` : correspondance profil ↔ connexion YaST.
+
+  | YaST | NetworkManager |
+  |---|---|
+  | DHCP / DHCP4 / DHCP6 / statique | `ipv4.method` / `ipv6.method` = `auto`, `manual`, `ignore`, `disabled` |
+  | Zeroconf, DHCP+Zeroconf | `link-local`, `auto` + `link-local=enabled` |
+  | Adresses et alias | `address1..N` (l'adresse 0.0.0.0 provisoire de YaST n'est jamais écrite) |
+  | Routes | `gateway`, `routeN=dest/préfixe,passerelle,métrique` |
+  | Démarrage manuel / à la connexion du câble | `autoconnect=false` / `autoconnect-priority` |
+  | Options DHCP globales | `dhcp-client-id`, `dhcp-send-hostname`, `dhcp-hostname`, `never-default` |
+  | Options ethtool `-K` / `-s` | `[ethtool] feature-*`, `speed`, `duplex`, `auto-negotiate` |
+  | Bond, bridge, VLAN, TUN/TAP, Wi-Fi | sections `[bond]`, `[bridge]`, `[vlan]`, `[tun]`, `[wifi]`, `[wifi-security]`, `[802-1x]` |
+  | DNS | DNS global : `conf.d/50-yast-dns.conf` (`[global-dns]`, `[global-dns-domain-*]`) |
+- `config_reader.rb` : lit d'abord `/etc/network/interfaces` (NetworkManager laisse ces cartes à
+  ifupdown), puis les profils pour les autres cartes. `Config.system_source` choisit ce lecteur sur
+  Debian quand NetworkManager est le backend.
+- `config_writer.rb` : écrit seulement les profils des connexions modifiées, puis `nmcli connection
+  reload` et `nmcli --wait 30 connection up` des connexions modifiées (les maîtres d'abord) ;
+  `nmcli general reload` si le DNS a changé. Une carte encore décrite dans `/etc/network/interfaces`
+  et modifiée passe à NetworkManager (bloc mis de côté).
+- Écrans débloqués sur Debian : vue d'ensemble sans avertissement, DNS, transfert IPv4/IPv6, table et
+  boutons de routage.
+
+Découvertes sur le PC et la VM, toutes corrigées :
+- les profils de l'installeur Debian n'ont pas d'extension `.nmconnection` et pas d'`interface-name` ;
+  l'ancienne syntaxe met la passerelle dans `address1=ip/préfixe,passerelle` ;
+- un profil générique sans interface prenait une carte que YaST venait de configurer (port de bond
+  volé) : à la création d'un profil Ethernet, la carte est exclue des profils génériques par
+  `[match] interface-name=!carte;` ;
+- les profils `nm-generated` de `/run` (cartes sans configuration) ne sont pas une configuration :
+  ils ne sont plus convertis en blocs ifupdown au retour à ifupdown ;
+- le DNS global n'est écrit que si le DNS change (il figeait les serveurs DHCP lors de la bascule) et
+  il est retiré au retour à ifupdown ;
+- `nmcli device set X managed no` (posé par YaST au passage à ifupdown) survit aux redémarrages de
+  NetworkManager dans `/run/NetworkManager/devices` : au retour à NetworkManager, enp0s3 restait non
+  gérée (perte du SSH). L'état est maintenant effacé même quand NetworkManager n'est pas encore lancé ;
+- au passage à ifupdown, NetworkManager, encore lancé, reprenait le bond recréé par ifenslave et lui
+  remettait son adresse (« Address already assigned ») : il est arrêté avant les `ifup`, et un `ifup`
+  raté d'une carte rendue par NetworkManager est retenté une fois après nettoyage ;
+- `ifup` d'une carte DHCP sans serveur bloque environ une minute : la carte de la route par défaut
+  (accès SSH) est maintenant remontée en premier.
+
+Vérifications : PC (accès SSH par un adaptateur USB jamais modifié, empreinte du profil identique du
+début à la fin), `scripts/17-nm-scenarios.rb` : `noop`, `dummy`, `dummy-edit`, `dummy-manual`,
+`bridge`, `vlan`, `wifi` (clé de test, jamais activé), `dns`, `undns`, `cleanup` tous OK. VM :
+`scripts/11-backend-switch.sh` avec deux allers-retours NetworkManager ↔ ifupdown, tous les contrôles
+OK, bond LACP remonté sans avertissement. rspec : 469 exemples, 0 échec.
+
 ### Bibliothèques YaST (autotools)
 `y2tool get-lib` renvoie `lib` sur Debian : les bibliothèques YaST vont dans `/usr/lib`
 (et `/usr/lib/YaST2/plugin`), pas dans le répertoire multiarch.

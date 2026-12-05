@@ -115,7 +115,7 @@ Carte Wi-Fi dans la VM depuis le 2026-12-05 : clé USB Realtek RTL8188EUS (`wlxd
 
 | Fonction | État | Remarque |
 |---|---|---|
-| Méthode de configuration réseau (backend) | ✅ VM | **corrigé** : ifupdown ↔ NetworkManager (blocs mis de côté dans `/etc/network/interfaces.yast-nm` puis remis, profils NetworkManager écrits puis retirés, **y compris un bond LACP**, tenue au redémarrage sous NetworkManager) ; « désactivé » garde la configuration ifupdown et désactive `networking.service` ; comme sur SUSE, l'édition des interfaces est grisée en mode NetworkManager |
+| Méthode de configuration réseau (backend) | ✅ VM | **corrigé** : ifupdown ↔ NetworkManager (blocs mis de côté dans `/etc/network/interfaces.yast-nm` puis remis, profils NetworkManager écrits puis retirés, **y compris un bond LACP**, tenue au redémarrage sous NetworkManager) ; « désactivé » garde la configuration ifupdown et désactive `networking.service` ; en mode NetworkManager, **tout reste modifiable sur Debian** (sur SUSE l'édition est grisée) : voir § 12 ; bascules répétées NetworkManager ↔ ifupdown sans coupure de l'accès SSH |
 | Activer / désactiver IPv6 | ✅ VM | **corrigé** : sysctl ; le réglage KDE propre à SUSE n'est plus écrit |
 | Options du client DHCP : identifiant client, nom d'hôte envoyé, route par défaut via DHCP | ✅ VM | **corrigé** : `send dhcp-client-identifier` / `send host-name` dans `/etc/dhcp/dhclient.conf` (modifié sur place), route par défaut refusée par le crochet `/etc/dhcp/dhclient-enter-hooks.d/yast-no-default-route` ; vérifié par capture des requêtes DHCP ; plus aucun fichier `/etc/sysconfig/network` |
 
@@ -136,6 +136,26 @@ Carte Wi-Fi dans la VM depuis le 2026-12-05 : clé USB Realtek RTL8188EUS (`wlxd
 | Installation sur une Debian 12 neuve | ✅ PC | **corrigé** : gems Ruby emballées en `.deb` (`apt install` suffit) ; backend NetworkManager détecté sur une Debian de bureau |
 | Traductions de l'interface | ❌ | écrans en anglais quelle que soit la langue (`yast2-trans-*` de SUSE non porté) |
 | Avertissement « Cannot find termcap » | — | message de ncurses quand `TERM` n'est pas défini (SSH sans terminal) ; sans effet |
+
+## 12. Backend NetworkManager
+
+Sur SUSE, YaST ne modifie presque rien quand NetworkManager gère le réseau (vue d'ensemble grisée,
+DNS et routage en lecture seule). Sur Debian, YaST lit et écrit les profils NetworkManager
+(`/etc/NetworkManager/system-connections`) : toutes les fonctions ci-dessus marchent aussi dans ce mode.
+
+| Fonction | État | Remarque |
+|---|---|---|
+| Lecture des profils existants | ✅ PC | profils créés par l'installeur Debian, sans extension, sans interface (associés par la connexion active ou l'adresse MAC), noms longs des réglages (`802-3-ethernet`…), passerelle dans `address1=ip/préfixe,passerelle` |
+| Modification sur place d'un profil | ✅ PC | seules les clés gérées par YaST changent ; uuid, horodatage, réglages inconnus et commentaires conservés ; profil réécrit seulement s'il change |
+| Nouvelle interface (Ethernet, dummy, bridge + port, VLAN, bond + ports) | ✅ PC + VM | profil créé en 0600 et activé (`nmcli connection up`) ; le profil générique « Wired connection » est empêché de prendre la carte (`[match] interface-name=!carte;`) |
+| Suppression d'une interface | ✅ PC | profil supprimé |
+| Mode de démarrage | ✅ PC | manuel → `autoconnect=false` ; à la connexion du câble → priorité `autoconnect-priority` |
+| Adresses, alias, MTU, MAC, ethtool, zone de pare-feu | ✅ PC | `address1..N`, `mtu`, `cloned-mac-address`, section `[ethtool]`, `zone` |
+| Wi-Fi (WPA-PSK, WPA-EAP, WEP, mode, canal, BSSID) | ✅ PC | profil écrit sans activation (clé de test) ; clé gardée par l'agent de secrets laissée telle quelle |
+| DNS (serveurs, domaines de recherche) | ✅ PC | DNS global de NetworkManager : `/etc/NetworkManager/conf.d/50-yast-dns.conf`, retiré quand la liste est vidée ou au retour à ifupdown |
+| Routage (route par défaut, routes statiques, transfert IPv4/IPv6) | ✅ tests | `gateway` et `routeN=` dans le profil de la connexion ; transfert par sysctl comme avec ifupdown |
+| Options du client DHCP | ✅ tests | `dhcp-client-id`, `dhcp-send-hostname`, `dhcp-hostname`, `never-default` dans les profils DHCP |
+| Profils en mémoire (`/run`) | ✅ tests | profil modifié par YaST déplacé vers `/etc` ; profils générés par NetworkManager (`nm-generated`) ignorés |
 
 ## 11. Hors périmètre
 
@@ -165,3 +185,5 @@ Carte Wi-Fi dans la VM depuis le 2026-12-05 : clé USB Realtek RTL8188EUS (`wlxd
 11. ~~**Vérifications restantes**~~ : fait le 2026-12-05 (scénarios `mtu`, `alias`, `bondadd`, `bonddel` avec
     redémarrage ; écrans `yast2 host` et fenêtre d'installation pilotés dans tmux). 2 corrections : MTU retiré,
     ports virtuels de bond. Module VNC masqué du centre de contrôle.
+12. ~~**Toutes les fonctions avec NetworkManager**~~ : fait le 2026-12-05 (`scripts/17-nm-scenarios.rb`, 11 scénarios OK
+    sur le PC sans jamais toucher la carte d'accès SSH ; 2 allers-retours NetworkManager ↔ ifupdown sur la VM).
