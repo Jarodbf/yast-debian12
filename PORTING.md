@@ -294,6 +294,20 @@ par défaut). Renommage udev vérifié avec deux redémarrages (`enp0s8` → `yt
 - Mode IPoIB : `pre-up echo connected|datagram > /sys/class/net/$IFACE/mode`.
 - iBFT : sans équivalent ifupdown (open-iscsi configure l'interface dans l'initramfs).
 
+### Zone de pare-feu : firewalld (2026-12-05)
+Debian 12 installe `nftables` (service désactivé, tout est autorisé) mais pas firewalld ; les zones sont
+une notion de firewalld, et le code pare-feu de YaST (`y2firewall`) ne parle qu'à firewalld. Choix :
+**firewalld du dépôt Debian** (1.3.3, `FirewallBackend=nftables` : les règles restent des règles nftables).
+- Sans firewalld, l'onglet Général propose quand même les zones par défaut (block, dmz, drop, external,
+  home, internal, public, trusted, work) ; choisir une zone ajoute `firewalld` aux paquets installés
+  par apt avant l'écriture (fenêtre de confirmation de YaST), puis `Lan.Write` affecte les zones
+  (`firewall-cmd --permanent --zone=… --change-interface=…`).
+- Il n'y a pas de `ZONE=` dans `/etc/network/interfaces` : la zone est lue dans la configuration
+  permanente de firewalld. Une zone seule modifiée ne réécrit ni ne redémarre l'interface.
+- Installer firewalld l'active : tout ce qui entre est bloqué sauf les services de la zone (dans
+  « public », la zone par défaut : ssh, dhcpv6-client). Ne pas activer `nftables.service` en même temps.
+- Sur SUSE (pas de `/etc/debian_version`), l'écran garde « Firewall is not installed. ».
+
 ### VM : carte Wi-Fi (2026-12-05)
 Clé USB Realtek RTL8188EUS (0bda:8179) passée à la VM par un filtre USB VirtualBox.
 - Noyau 6.1 de Debian 12 : seul le pilote « staging » `r8188eu` la gère ; le micrologiciel se charge
