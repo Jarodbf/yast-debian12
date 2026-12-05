@@ -24,7 +24,7 @@ Légende :
 | Type Wi-Fi | ✅ VM | vraie carte USB ; tous les modes de chiffrement (voir § 7) |
 | Type Dummy | ✅ VM | **corrigé** : créée par `pre-up ip link add … type dummy`, supprimée par `post-down` ; conservée au redémarrage |
 | Type TUN / TAP | ✅ VM | **corrigé** : `pre-up ip tuntap add … mode tun/tap user … group …` ; propriétaire et groupe appliqués ; conservée au redémarrage |
-| Type InfiniBand (IPoIB) | ⚠️ | adresse écrite ; mode IPoIB non écrit ; pas de matériel pour tester |
+| Type InfiniBand (IPoIB) | ✅ tests | adresse et mode IPoIB écrits ; pas de matériel InfiniBand pour tester en réel |
 | Types s390 (qeth, ctc, lcs, hsi, ficon) | — | mainframe IBM uniquement |
 
 ## 2. Onglet Général
@@ -40,7 +40,7 @@ Légende :
 | MTU | ✅ tests | |
 | Zone de pare-feu | — | passe par firewalld, absent par défaut sur Debian (nftables) ; champ sans effet sans firewalld |
 | Nom de l'interface / renommage udev (MAC ou bus) | ✅ VM | règle MAC dans `70-persistent-net.rules`, bloc renommé ; nouveau nom actif et adressé après redémarrage, puis retour au nom d'origine |
-| Mode IPoIB (connected / datagram) | ❌ | non écrit |
+| Mode IPoIB (connected / datagram) | ✅ tests | **corrigé** : `pre-up echo <mode> > /sys/class/net/$IFACE/mode` (pas d'option ifupdown) ; mode par défaut = pas de ligne |
 
 ## 3. Onglet Adresse
 
@@ -49,8 +49,8 @@ Légende :
 | Pas d'adresse (port de bond / bridge) | ✅ VM | `inet manual` |
 | DHCP IPv4 | ✅ VM | bail obtenu, redémarrage, libération du bail |
 | DHCP IPv6 / IPv4+IPv6 | ✅ VM | **corrigé** : écrit `inet6 auto` (SLAAC + DHCPv6 sans état), comme l'installeur Debian ; `inet6 dhcp` faisait échouer `ifup` sans serveur DHCPv6 |
-| Zeroconf / DHCP+Zeroconf (autoip) | ❌ | `inet ipv4ll` écrit, mais `avahi-autoipd` n'est pas installé |
-| iBFT | ❌ | écrit comme `manual` |
+| Zeroconf / DHCP+Zeroconf (autoip) | ✅ VM | **corrigé** : Zeroconf = `inet ipv4ll` ; DHCP+Zeroconf = `inet ipv4ll` + `inet dhcp` (+ `inet6 auto`) : adresse 169.254.x.x sans serveur DHCP, rendue dès qu'un bail arrive (crochets dhclient d'avahi-autoipd) ; `avahi-autoipd` installé automatiquement |
+| iBFT | — | pas d'équivalent ifupdown : sur Debian, l'interface iBFT est configurée par open-iscsi dans l'initramfs ; écrit comme `manual` (YaST n'y touche pas) |
 | Adresse statique, masque ou préfixe | ✅ VM | |
 | Nom d'hôte associé à l'adresse (`/etc/hosts`) | ✅ VM | **corrigé** : la ligne n'était jamais écrite par l'écrivain ifupdown ; ajoutée, mise à jour, retirée avec l'interface |
 | Adresses supplémentaires (+ libellé `eth0:N`) | ✅ tests | lignes `auto` des alias gérées |
@@ -80,7 +80,7 @@ Légende :
 | Fonction | État | Remarque |
 |---|---|---|
 | Nom d'hôte statique | ✅ VM | `/etc/hostname` + `hostname` (`yast dns edit hostname=…`) |
-| Nom d'hôte fourni par DHCP | ❌ | non pris en charge (option grisée hors wicked) |
+| Nom d'hôte fourni par DHCP | ✅ VM | **corrigé** : « non » / « oui : toutes » / « oui : <carte> » ; crochet `/etc/dhcp/dhclient-exit-hooks.d/yast-dhcp-hostname` (dhclient de Debian ne change le nom que s'il vaut `localhost`) ; option active avec ifupdown |
 | « Modifier la configuration DNS » : Seulement manuellement / Politique par défaut / Personnalisée | ✅ VM | **corrigé** : « Seulement manuellement » ne touche à rien ; « par défaut » écrit selon ce qui gère `/etc/resolv.conf` (fichier, resolvconf, systemd-resolved) ; « personnalisée » force l'une de ces 3 méthodes ; choix gardé dans `/etc/YaST2/debian-network.conf` |
 | Serveurs DNS et domaines de recherche | ✅ VM | testé avec un `/etc/resolv.conf` simple, avec resolvconf (`dns-nameservers`) et avec systemd-resolved (`resolvectl`) |
 
@@ -151,5 +151,6 @@ Carte Wi-Fi dans la VM depuis le 2026-12-05 : clé USB Realtek RTL8188EUS (`wlxd
 6. ~~**Wi-Fi complet**~~ : fait le 2026-12-05 (`scripts/12-wifi-options-test.sh`, 34 contrôles OK sur la vraie carte Wi-Fi ; connexion WPA2 réelle).
 7. ~~**Vérifications en réel**~~ : fait le 2026-12-05 (scénarios `forwarding`, `ipv6gw`, `hosts`, `module`, `ipv6off/on`,
    `rename` + `rename-check` après redémarrage + `unrename`). 4 corrections : `/etc/hosts`, `bond-master`, options de
-   module, réglage KDE. Restent sans équivalent (—) : activations off / ifplugd / NFSroot, zone de pare-feu ; et à faire
-   (❌) : IPoIB, Zeroconf, iBFT, nom d'hôte par DHCP.
+   module, réglage KDE. Restent sans équivalent (—) : activations off / ifplugd / NFSroot, zone de pare-feu.
+8. ~~**Derniers ❌**~~ : fait le 2026-12-05 (`scripts/14-zeroconf-dhcp-hostname.sh`, 8 contrôles OK sur la VM) :
+   Zeroconf et DHCP+Zeroconf, nom d'hôte par DHCP, mode IPoIB (tests rspec) ; iBFT sans équivalent.

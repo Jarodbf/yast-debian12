@@ -282,6 +282,18 @@ Sans équivalent ifupdown (comportement documenté, pas d'erreur) : activation �
 « ifplugd » + priorité (= `allow-hotplug`), « NFSroot » (= `auto`) ; zone de pare-feu (firewalld absent
 par défaut). Renommage udev vérifié avec deux redémarrages (`enp0s8` → `yt0` → `enp0s8`).
 
+### Zeroconf, nom d'hôte par DHCP, IPoIB (2026-12-05)
+- DHCP+Zeroconf (`dhcp+autoip` de SUSE) : `iface X inet ipv4ll` puis `iface X inet dhcp`. ifupdown
+  lance `avahi-autoipd`, puis dhclient ; les crochets dhclient du paquet `avahi-autoipd` l'arrêtent à
+  l'obtention d'un bail et le relancent quand DHCP échoue. Ces crochets agissent sur toute interface
+  DHCP dès que `avahi-autoipd` est installé (comportement de Debian, pas de YaST).
+- Nom d'hôte par DHCP (`DHCLIENT_SET_HOSTNAME`) : crochet de sortie dhclient
+  `yast-dhcp-hostname`, le choix (toutes / une carte) est noté sur sa ligne `# YAST_DHCP_HOSTNAME=`.
+  Nom appliqué à chaque bail (BOUND, RENEW, REBIND, REBOOT), `/etc/hostname` n'est pas modifié
+  (nom temporaire, comme sur SUSE) ; « non » retire le crochet et remet le nom statique.
+- Mode IPoIB : `pre-up echo connected|datagram > /sys/class/net/$IFACE/mode`.
+- iBFT : sans équivalent ifupdown (open-iscsi configure l'interface dans l'initramfs).
+
 ### VM : carte Wi-Fi (2026-12-05)
 Clé USB Realtek RTL8188EUS (0bda:8179) passée à la VM par un filtre USB VirtualBox.
 - Noyau 6.1 de Debian 12 : seul le pilote « staging » `r8188eu` la gère ; le micrologiciel se charge
