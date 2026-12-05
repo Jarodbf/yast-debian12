@@ -90,11 +90,11 @@ Légende :
 |---|---|---|
 | ESSID | ✅ VM | `wpa-ssid` |
 | WPA-PSK | ✅ VM | connexion réelle à un point d'accès WPA2 (clé USB Realtek), bail DHCP, routeur joignable |
-| Ouvert (sans chiffrement) | ⚠️ | |
-| WEP (clés) | ❌ | non écrit |
-| WPA-EAP (TLS, TTLS, PEAP, identité, certificats) | ❌ | non écrit |
-| Mode (géré, ad-hoc, maître) | ❌ | non écrit |
-| Réglages experts (canal, débit, point d'accès) | ❌ | non écrits |
+| Ouvert (sans chiffrement) | ✅ VM | `wpa-key-mgmt NONE` accepté par wpa_supplicant |
+| WEP (clés) | ✅ VM | **corrigé** : `wpa-wep-key0..3` (hexadécimal ou `s:` ASCII), clé par défaut, authentification partagée ; les clés « passphrase » (`h:`) n'existent pas sous wpa_supplicant (signalé) |
+| WPA-EAP (TLS, TTLS, PEAP, identité, certificats) | ✅ VM | **corrigé** : réglages acceptés par wpa_supplicant (`wpa_cli get_network`) ; pas de serveur EAP pour une authentification complète |
+| Mode (géré, ad-hoc, maître) | ✅ VM | **corrigé** : `wpa-mode 1/2` |
+| Réglages experts (canal, débit, point d'accès) | ✅ VM | **corrigé** : canal → `wpa-frequency`, `wpa-bssid`, `wpa-ap-scan` ; débit → `wireless-rate` (wireless-tools) ; l'identifiant réseau (nwid) n'a pas d'équivalent |
 | Recherche des réseaux (bouton Scan) | ⚠️ | demande `wireless-tools` |
 
 Carte Wi-Fi dans la VM depuis le 2026-12-05 : clé USB Realtek RTL8188EUS (`wlxd03745665bb5`), pilote
@@ -148,6 +148,6 @@ Carte Wi-Fi dans la VM depuis le 2026-12-05 : clé USB Realtek RTL8188EUS (`wlxd
 3. ~~**Options ethtool**~~ : fait le 2026-12-04 (scénarios `ethtool`, `ethtool-check` après redémarrage, `unethtool`).
 4. ~~**Interfaces dummy, TUN et TAP**~~ : fait le 2026-12-04 (scénarios `virtual`, `virtual-check` après redémarrage, `unvirtual`).
 5. ~~**Changement de backend**~~ : fait le 2026-12-04 (`scripts/11-backend-switch.sh`, avec retour arrière automatique).
-6. **Wi-Fi complet** (WEP, WPA-EAP, mode, réglages experts) — vérifiable seulement par les tests.
+6. ~~**Wi-Fi complet**~~ : fait le 2026-12-05 (`scripts/12-wifi-options-test.sh`, 34 contrôles OK sur la vraie carte Wi-Fi ; connexion WPA2 réelle).
 7. Le reste des ⚠️ : vérifications en réel (renommage udev, transfert IP, passerelle IPv6, `yast lan add/delete`,
    `yast dns edit`, module noyau), sans changement de code attendu.
