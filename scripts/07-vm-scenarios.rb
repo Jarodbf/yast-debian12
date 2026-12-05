@@ -9,7 +9,8 @@
 #
 # Scénarios : route unroute vlan unvlan bridge unbridge bond unbond lacp lacp2 lacp2-check lacp2-failover
 #   unlacp2 ethtool ethtool-check unethtool virtual virtual-check unvirtual dhcp dhcp-live
-#   dhcp-check static status
+#   dhcp-check forwarding unforwarding ipv6gw unipv6gw hosts module unmodule ipv6off ipv6on
+#   rename rename-check unrename static status
 require "yast"
 require "y2network/config"
 require "y2network/config_writer"
@@ -26,6 +27,7 @@ require "y2network/connection_config/dummy"
 require "y2network/connection_config/tap"
 require "y2network/connection_config/bridge"
 require "y2network/connection_config/bonding"
+require "y2network/driver"
 
 Yast.import "Lan"
 Yast.import "PackageSystem"
@@ -376,6 +378,91 @@ when "unvirtual"
   check(!sh("ip link").include?("tap0"), "tap0 deleted")
   check(!File.exist?("#{D}/dummy0") && !File.exist?("#{D}/tap0"), "files removed")
 
+when "forwarding", "unforwarding"
+  on = scenario == "forwarding"
+  change do |cfg|
+    cfg.routing.forward_ipv4 = on
+    cfg.routing.forward_ipv6 = on
+  end
+  value = on ? "1" : "0"
+  check(sh("sysctl -n net.ipv4.ip_forward").strip == value, "net.ipv4.ip_forward = #{value}")
+  check(sh("sysctl -n net.ipv6.conf.all.forwarding").strip == value, "net.ipv6.conf.all.forwarding = #{value}")
+  check(sh("cat /etc/sysctl.d/70-yast.conf") =~ /net.ipv4.ip_forward\s*=\s*#{value}/, "kept in /etc/sysctl.d/70-yast.conf")
+  check(read_config.routing.forward_ipv4 == on, "forwarding read back")
+
+when "ipv6gw"
+  change do |cfg|
+    conn = cfg.connections.by_name(TEST)
+    conn.ip_aliases = [Y2Network::ConnectionConfig::IPConfig.new(Y2Network::IPAddress.from_string("2001:db8:50::1/64"))]
+    cfg.routing.tables.first.routes << Y2Network::Route.new(
+      to: :default, gateway: IPAddr.new("2001:db8:50::fe"), interface: cfg.interfaces.by_name(TEST)
+    )
+  end
+  show("#{D}/#{TEST}")
+  check(File.read("#{D}/#{TEST}") =~ /iface #{TEST} inet6 static\n\s+address 2001:db8:50::1\/64\n\s+gateway 2001:db8:50::fe/,
+    "inet6 stanza with gateway")
+  check(sh("ip -6 route show default").include?("via 2001:db8:50::fe dev #{TEST}"), "IPv6 default route active")
+  check(read_config.routing.routes.any? { |r| r.default? && r.gateway == IPAddr.new("2001:db8:50::fe") },
+    "IPv6 gateway read back")
+
+when "unipv6gw"
+  change do |cfg|
+    cfg.connections.by_name(TEST).ip_aliases = []
+    cfg.routing.tables.first.routes.reject! { |r| r.default? && r.gateway&.ipv6? }
+  end
+  check(!File.read("#{D}/#{TEST}").include?("inet6"), "inet6 stanza removed")
+  check(!sh("ip -6 route show default").include?("2001:db8:50::fe"), "IPv6 default route removed")
+
+when "hosts"
+  change { |cfg| cfg.connections.by_name(TEST).hostnames = ["yast-test-host"] }
+  check(sh("cat /etc/hosts") =~ /^192\.168\.50\.1\s+yast-test-host/, "/etc/hosts: 192.168.50.1 yast-test-host")
+
+when "module", "unmodule"
+  params = (scenario == "module") ? "TxDescriptors=256" : ""
+  change { |cfg| cfg.drivers = [Y2Network::Driver.new("e1000", params)] }
+  conf = sh("cat /etc/modprobe.d/50-yast.conf 2>/dev/null")
+  if scenario == "module"
+    check(conf.include?("options e1000 TxDescriptors=256"), "/etc/modprobe.d/50-yast.conf: options e1000")
+    check(sh("modprobe -c").include?("options e1000 TxDescriptors=256"), "seen by modprobe")
+  else
+    check(!conf.include?("TxDescriptors"), "e1000 options removed")
+  end
+
+when "ipv6off", "ipv6on"
+  on = scenario == "ipv6on"
+  Yast.import "Lan"
+  Yast::Lan.SetIPv6(on)
+  Yast::Lan.send(:writeIPv6)
+  value = on ? "0" : "1"
+  check(sh("sysctl -n net.ipv6.conf.all.disable_ipv6").strip == value, "net.ipv6.conf.all.disable_ipv6 = #{value}")
+  check(!File.exist?("/etc/sysconfig/windowmanager"), "no SUSE /etc/sysconfig/windowmanager")
+
+when "rename"
+  change do |cfg|
+    cfg.interfaces.by_name(TEST).rename("yt0", :mac)
+    conn = cfg.connections.by_name(TEST)
+    conn.name = conn.interface = "yt0"
+  end
+  show("/etc/udev/rules.d/70-persistent-net.rules")
+  show("#{D}/yt0")
+  check(sh("cat /etc/udev/rules.d/70-persistent-net.rules") =~ /ATTR\{address\}=="08:00:27:e7:30:46".*NAME="yt0"/i,
+    "udev rule: MAC 08:00:27:e7:30:46 -> yt0")
+  check(File.exist?("#{D}/yt0") && !File.exist?("#{D}/#{TEST}"), "stanza renamed to yt0")
+
+when "rename-check"
+  check(up_with?("yt0", "192.168.50.1/24", timeout: 30), "after reboot: yt0 UP with 192.168.50.1/24")
+  check(!sh("ip link").include?("#{TEST}:"), "no #{TEST} any more")
+  check(read_config.connections.by_name("yt0"), "yt0 read back")
+
+when "unrename"
+  change do |cfg|
+    cfg.interfaces.by_name("yt0").rename(TEST, :mac)
+    conn = cfg.connections.by_name("yt0")
+    conn.name = conn.interface = TEST
+  end
+  check(sh("cat /etc/udev/rules.d/70-persistent-net.rules") =~ /NAME="#{TEST}"/, "udev rule back to #{TEST}")
+  check(File.exist?("#{D}/#{TEST}") && !File.exist?("#{D}/yt0"), "stanza renamed back")
+
 when "unbond"
   change do |cfg|
     cfg.connections.reject! { |c| c.name == "bond0" }
@@ -431,7 +518,7 @@ when "status"
   Dir.glob("#{D}/*").sort.each { |f| show(f) }
 
 else
-  abort "usage: #{$PROGRAM_NAME} route|unroute|vlan|unvlan|bridge|unbridge|bond|unbond|dhcp|dhcp-live|dhcp-check|lacp|lacp2|lacp2-check|lacp2-failover|unlacp2|ethtool|ethtool-check|unethtool|virtual|virtual-check|unvirtual|static|status"
+  abort "usage: #{$PROGRAM_NAME} route|unroute|vlan|unvlan|bridge|unbridge|bond|unbond|dhcp|dhcp-live|dhcp-check|lacp|lacp2|lacp2-check|lacp2-failover|unlacp2|ethtool|ethtool-check|unethtool|virtual|virtual-check|unvirtual|forwarding|unforwarding|ipv6gw|unipv6gw|hosts|module|unmodule|ipv6off|ipv6on|rename|rename-check|unrename|static|status"
 end
 
 check(sh("ip -br a show enp0s3").include?("10.0.2.15"), "enp0s3 (SSH access) untouched") unless scenario == "status"

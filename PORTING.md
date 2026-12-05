@@ -265,7 +265,22 @@ Corrections issues de ces tests (yast-network) :
 - un fichier de `interfaces.d` vidé par la suppression d'une interface est effacé.
 
 Messages sans conséquence dans le y2log : `network.service` (alias SUSE) introuvable,
-`.sysconfig.windowmanager.KDE_USE_IPV6`, lecture de `dev_port` dans `/sys/class_net/…` (upstream).
+lecture de `dev_port` dans `/sys/class_net/…` (upstream).
+
+### Vérifications en réel (priorité 7, 2026-12-05)
+Corrections apportées :
+- `/etc/hosts` : l'écrivain ifupdown n'appelait pas le module Host ; la ligne « adresse nom » d'une
+  interface statique est maintenant ajoutée / mise à jour, et retirée avec l'interface.
+- `bond-master` : l'option est ajoutée ou retirée sur un port quand la liste des ports d'un bond
+  change (cas `bond-slaves none`), même si la connexion du port n'a pas changé.
+- Options de module (`/etc/modprobe.d/50-yast.conf`) : vider les options retire la ligne `options`
+  (une table vide laissait les anciennes) ; l'agent `.modules` ajoute une ligne vide à chaque écriture,
+  les lignes vides consécutives sont fusionnées après coup.
+- IPv6 : le réglage `/etc/sysconfig/windowmanager` (KDE_USE_IPV6) propre à SUSE n'est plus écrit.
+
+Sans équivalent ifupdown (comportement documenté, pas d'erreur) : activation « jamais » (= manuelle),
+« ifplugd » + priorité (= `allow-hotplug`), « NFSroot » (= `auto`) ; zone de pare-feu (firewalld absent
+par défaut). Renommage udev vérifié avec deux redémarrages (`enp0s8` → `yt0` → `enp0s8`).
 
 ### VM : carte Wi-Fi (2026-12-05)
 Clé USB Realtek RTL8188EUS (0bda:8179) passée à la VM par un filtre USB VirtualBox.

@@ -21,7 +21,7 @@ Légende :
 | Type Bond | ✅ VM | active-backup, **LACP 802.3ad réel** (négociation, panne de lien, redémarrage) |
 | Type Bridge | ✅ VM | port + redémarrage |
 | Type VLAN | ✅ VM | 802.1Q id 100 |
-| Type Wi-Fi | ⚠️ | seulement ESSID + WPA-PSK ; pas de carte Wi-Fi dans la VM (voir § 7) |
+| Type Wi-Fi | ✅ VM | vraie carte USB ; tous les modes de chiffrement (voir § 7) |
 | Type Dummy | ✅ VM | **corrigé** : créée par `pre-up ip link add … type dummy`, supprimée par `post-down` ; conservée au redémarrage |
 | Type TUN / TAP | ✅ VM | **corrigé** : `pre-up ip tuntap add … mode tun/tap user … group …` ; propriétaire et groupe appliqués ; conservée au redémarrage |
 | Type InfiniBand (IPoIB) | ⚠️ | adresse écrite ; mode IPoIB non écrit ; pas de matériel pour tester |
@@ -34,12 +34,12 @@ Légende :
 | Activation « au démarrage » | ✅ VM | `auto` |
 | Activation « au branchement » (hotplug) | ✅ VM | `allow-hotplug` |
 | Activation « manuelle » | ✅ VM | aucune ligne `auto` |
-| Activation « jamais » (off) | ⚠️ | même résultat que « manuelle » : `ifup` à la main reste possible |
-| Activation « à la connexion du câble » (ifplugd) + priorité | ⚠️ | écrit comme `allow-hotplug` ; priorité ignorée |
-| Activation « sur NFSroot » | ⚠️ | écrit comme `auto` |
+| Activation « jamais » (off) | — | pas d'équivalent ifupdown : même résultat que « manuelle » (`ifup` à la main reste possible) |
+| Activation « à la connexion du câble » (ifplugd) + priorité | — | pas d'équivalent ifupdown : écrit comme `allow-hotplug` ; priorité ignorée |
+| Activation « sur NFSroot » | — | pas d'équivalent : écrit comme `auto` ; l'interface de la racine NFS n'est jamais arrêtée par YaST (détection `findmnt`) |
 | MTU | ✅ tests | |
-| Zone de pare-feu | ⚠️ | passe par firewalld, absent par défaut sur Debian (nftables) ; jamais testé |
-| Nom de l'interface / renommage udev (MAC ou bus) | ⚠️ | règles udev génériques, jamais testées sur Debian |
+| Zone de pare-feu | — | passe par firewalld, absent par défaut sur Debian (nftables) ; champ sans effet sans firewalld |
+| Nom de l'interface / renommage udev (MAC ou bus) | ✅ VM | règle MAC dans `70-persistent-net.rules`, bloc renommé ; nouveau nom actif et adressé après redémarrage, puis retour au nom d'origine |
 | Mode IPoIB (connected / datagram) | ❌ | non écrit |
 
 ## 3. Onglet Adresse
@@ -52,18 +52,18 @@ Légende :
 | Zeroconf / DHCP+Zeroconf (autoip) | ❌ | `inet ipv4ll` écrit, mais `avahi-autoipd` n'est pas installé |
 | iBFT | ❌ | écrit comme `manual` |
 | Adresse statique, masque ou préfixe | ✅ VM | |
-| Nom d'hôte associé à l'adresse (`/etc/hosts`) | ⚠️ | module Host générique, jamais testé |
+| Nom d'hôte associé à l'adresse (`/etc/hosts`) | ✅ VM | **corrigé** : la ligne n'était jamais écrite par l'écrivain ifupdown ; ajoutée, mise à jour, retirée avec l'interface |
 | Adresses supplémentaires (+ libellé `eth0:N`) | ✅ tests | lignes `auto` des alias gérées |
-| Adresse distante (point à point) | ⚠️ | `pointopoint` écrit, pas de test dédié |
+| Adresse distante (point à point) | ✅ tests | `pointopoint` écrit ; pas de lien point à point dans la VM |
 | ID et carte parente du VLAN | ✅ VM | |
 
 ## 4. Onglet Matériel
 
 | Fonction | État | Remarque |
 |---|---|---|
-| Module noyau et ses options | ⚠️ | `/etc/modprobe.d` générique, jamais testé |
+| Module noyau et ses options | ✅ VM | **corrigé** : `/etc/modprobe.d/50-yast.conf` ; vider les options retire maintenant la ligne, plus d'accumulation de lignes vides |
 | Options ethtool | ✅ VM | **corrigé** : lignes `pre-up /usr/sbin/ethtool …` (formes SUSE `-K iface …` et `speed … duplex …`, séparées par `;`), appliquées et **conservées au redémarrage** ; paquet `ethtool` installé automatiquement |
-| Bouton « faire clignoter » | ⚠️ | `ethtool` est désormais une dépendance du paquet yast2-network ; bouton jamais testé |
+| Bouton « faire clignoter » | ✅ VM | `ethtool -p` (dépendance du paquet yast2-network) |
 
 ## 5. Onglets Bond et Bridge
 
@@ -72,7 +72,7 @@ Légende :
 | Ports du bond | ✅ VM | ports passés « sans adresse » comme sur SUSE |
 | Options du bond (7 modes proposés, texte libre) | ✅ VM | 802.3ad + `lacp_rate`, `xmit_hash_policy`, `miimon` ; active-backup |
 | Paquet `ifenslave` installé automatiquement | ✅ VM | |
-| `bond-master` sur les ports quand la liste change | ⚠️ | non mis à jour (cas `bond-slaves none`) |
+| `bond-master` sur les ports quand la liste change | ✅ tests | **corrigé** : ajouté / retiré sur les ports (cas `bond-slaves none`) |
 | Ports du bridge, STP, délai | ✅ VM | `bridge-utils` installé automatiquement |
 
 ## 6. Onglet Nom d'hôte / DNS
@@ -95,7 +95,7 @@ Légende :
 | WPA-EAP (TLS, TTLS, PEAP, identité, certificats) | ✅ VM | **corrigé** : réglages acceptés par wpa_supplicant (`wpa_cli get_network`) ; pas de serveur EAP pour une authentification complète |
 | Mode (géré, ad-hoc, maître) | ✅ VM | **corrigé** : `wpa-mode 1/2` |
 | Réglages experts (canal, débit, point d'accès) | ✅ VM | **corrigé** : canal → `wpa-frequency`, `wpa-bssid`, `wpa-ap-scan` ; débit → `wireless-rate` (wireless-tools) ; l'identifiant réseau (nwid) n'a pas d'équivalent |
-| Recherche des réseaux (bouton Scan) | ⚠️ | demande `wireless-tools` |
+| Recherche des réseaux (bouton Scan) | ✅ VM | `iwlist` (`wireless-tools`, installé automatiquement) : 4 réseaux vus |
 
 Carte Wi-Fi dans la VM depuis le 2026-12-05 : clé USB Realtek RTL8188EUS (`wlxd03745665bb5`), pilote
 `rtl8xxxu` du noyau 6.12 de bookworm-backports, contrôleur USB 3.0 de VirtualBox ; détectée par YaST
@@ -105,17 +105,17 @@ Carte Wi-Fi dans la VM depuis le 2026-12-05 : clé USB Realtek RTL8188EUS (`wlxd
 
 | Fonction | État | Remarque |
 |---|---|---|
-| Passerelle par défaut IPv4 (+ carte) | ✅ tests | option `gateway` |
-| Passerelle par défaut IPv6 | ⚠️ | `ip -6 route add default`, jamais testé |
+| Passerelle par défaut IPv4 (+ carte) | ✅ VM | option `gateway` |
+| Passerelle par défaut IPv6 | ✅ VM | route par défaut IPv6 appliquée puis retirée |
 | Table de routage : ajout, suppression, options | ✅ VM | `up ip route add …` |
-| Transfert IPv4 / IPv6 | ⚠️ | sysctl générique, jamais testé en réel |
+| Transfert IPv4 / IPv6 | ✅ VM | sysctl appliqué et retiré |
 
 ## 9. Options globales
 
 | Fonction | État | Remarque |
 |---|---|---|
 | Méthode de configuration réseau (backend) | ✅ VM | **corrigé** : ifupdown ↔ NetworkManager (blocs mis de côté dans `/etc/network/interfaces.yast-nm` puis remis, profils NetworkManager écrits puis retirés, **y compris un bond LACP**, tenue au redémarrage sous NetworkManager) ; « désactivé » garde la configuration ifupdown et désactive `networking.service` ; comme sur SUSE, l'édition des interfaces est grisée en mode NetworkManager |
-| Activer / désactiver IPv6 | ⚠️ | sysctl OK ; écrit aussi un réglage KDE de SUSE (erreur sans effet) |
+| Activer / désactiver IPv6 | ✅ VM | **corrigé** : sysctl ; le réglage KDE propre à SUSE n'est plus écrit |
 | Options du client DHCP : identifiant client, nom d'hôte envoyé, route par défaut via DHCP | ✅ VM | **corrigé** : `send dhcp-client-identifier` / `send host-name` dans `/etc/dhcp/dhclient.conf` (modifié sur place), route par défaut refusée par le crochet `/etc/dhcp/dhclient-enter-hooks.d/yast-no-default-route` ; vérifié par capture des requêtes DHCP ; plus aucun fichier `/etc/sysconfig/network` |
 
 ## 10. Ligne de commande
@@ -124,14 +124,14 @@ Carte Wi-Fi dans la VM depuis le 2026-12-05 : clé USB Realtek RTL8188EUS (`wlxd
 |---|---|---|
 | `yast lan list`, `yast lan show` | ✅ VM | |
 | `yast lan edit` | ✅ VM | adresse modifiée et appliquée |
-| `yast lan add`, `yast lan delete` | ⚠️ | non testés |
+| `yast lan add`, `yast lan delete` | ✅ VM | |
 | `yast routing list / show / ip-forwarding show` | ✅ VM | |
 | `yast routing add / delete` | ✅ VM | **corrigé** : appelait l'écrivain wicked et `/sbin/netconfig` (plantage) |
 | `yast dns list` | ✅ VM | |
 | `yast dns edit` | ✅ VM | serveurs et nom d'hôte ; `DNS.Write` (utilisé par d'autres modules YaST) passe aussi par ifupdown |
 | `yast host list` | ✅ VM | |
 | `yast remote` (bureau à distance VNC) | — | repose sur des outils SUSE (vncmanager) ; hors périmètre réseau |
-| Avertissement « Cannot find termcap » | ⚠️ | quand `TERM` n'est pas défini (SSH sans terminal) ; sans effet |
+| Avertissement « Cannot find termcap » | — | message de ncurses quand `TERM` n'est pas défini (SSH sans terminal) ; sans effet |
 
 ## 11. Hors périmètre
 
@@ -149,5 +149,7 @@ Carte Wi-Fi dans la VM depuis le 2026-12-05 : clé USB Realtek RTL8188EUS (`wlxd
 4. ~~**Interfaces dummy, TUN et TAP**~~ : fait le 2026-12-04 (scénarios `virtual`, `virtual-check` après redémarrage, `unvirtual`).
 5. ~~**Changement de backend**~~ : fait le 2026-12-04 (`scripts/11-backend-switch.sh`, avec retour arrière automatique).
 6. ~~**Wi-Fi complet**~~ : fait le 2026-12-05 (`scripts/12-wifi-options-test.sh`, 34 contrôles OK sur la vraie carte Wi-Fi ; connexion WPA2 réelle).
-7. Le reste des ⚠️ : vérifications en réel (renommage udev, transfert IP, passerelle IPv6, `yast lan add/delete`,
-   `yast dns edit`, module noyau), sans changement de code attendu.
+7. ~~**Vérifications en réel**~~ : fait le 2026-12-05 (scénarios `forwarding`, `ipv6gw`, `hosts`, `module`, `ipv6off/on`,
+   `rename` + `rename-check` après redémarrage + `unrename`). 4 corrections : `/etc/hosts`, `bond-master`, options de
+   module, réglage KDE. Restent sans équivalent (—) : activations off / ifplugd / NFSroot, zone de pare-feu ; et à faire
+   (❌) : IPoIB, Zeroconf, iBFT, nom d'hôte par DHCP.
