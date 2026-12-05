@@ -13,6 +13,7 @@
 #   ycp-ui-bindings pont UI YaST <-> libyui (py2UI)         -> yast2-ycp-ui-bindings-deb12
 #   ruby-bindings   intégration Ruby (yastx, y2start)       -> yast2-ruby-bindings-deb12
 #   hardware-detection agent SCR .probe (libhd de Debian) -> yast2-hardware-detection-deb12
+#   gems            gems absentes de Debian (cfa, cheetah, abstract_method) -> ruby-*-deb12
 #   yast2           bibliothèque yast2 (modules Ruby communs) -> yast2-deb12
 #   smoke           test rapide sans UI : Ruby -> YaST -> SCR -> agent .probe
 #   storage-compat  remplacement minimal de yast2-storage-ng   -> yast2-storage-compat-deb12
@@ -302,8 +303,42 @@ step_yast2() {
   ( cd "$B/yast-yast2" && rake install DESTDIR="$STAGE/yast2-deb12" )
   # Pas de liens /sbin/yast* : Debian 12 a /usr fusionné (/sbin -> /usr/sbin).
   make_deb yast2-deb12 "$ver" "YaST - bibliothèque yast2 (modules communs, scripts yast/yast2)" \
-    "yast2-ruby-bindings-deb12, yast2-ycp-ui-bindings-deb12, yast2-hardware-detection-deb12, libyui-ncurses-deb12, augeas-lenses, ruby-augeas, ruby-nokogiri, ruby-simpleidn, gpg, tar, hostname"
+    "yast2-ruby-bindings-deb12, yast2-ycp-ui-bindings-deb12, yast2-hardware-detection-deb12, libyui-ncurses-deb12, ruby-abstract-method-deb12, ruby-cheetah-deb12, ruby-cfa-deb12, augeas-lenses, ruby-augeas, ruby-nokogiri, ruby-simpleidn, gpg, tar, hostname"
   install_deb "$DEBS/yast2-deb12_${ver}_amd64.deb"
+}
+
+# Gems Ruby absentes de Debian 12 (installées par "gem install" à l'étape deps) :
+# emballées en .deb pour qu'"apt install" suffise sur une machine neuve.
+# gem_deb <gem> <paquet> <description> [<Depends>]
+gem_deb() {
+  local gem=$1 pkg=$2 desc=$3 deps=${4:-ruby}
+  local dir ver vendor
+  dir=$(ruby -e "print Gem::Specification.find_by_name('$gem').full_gem_path")
+  ver=$(ruby -e "print Gem::Specification.find_by_name('$gem').version")$DEBREV
+  vendor=$(ruby -rrbconfig -e 'print RbConfig::CONFIG["vendorlibdir"]')
+  rm -rf "${STAGE:?}/$pkg"
+  mkdir -p "$STAGE/$pkg$vendor" "$STAGE/$pkg/usr/share/doc/$pkg"
+  cp -r "$dir/lib/." "$STAGE/$pkg$vendor/"
+  # VERSION = File.read(".../VERSION") : le fichier VERSION est à la racine de la gem,
+  # hors de lib/ -> version écrite en dur (comme gem2deb)
+  local gver; gver=$(ruby -e "print Gem::Specification.find_by_name('$gem').version")
+  { grep -rlE 'VERSION = File\.read\(' "$STAGE/$pkg$vendor" || true; } | xargs -r sed -i -E \
+    "s/VERSION = File\.read\(.*\)\.strip/VERSION = \"$gver\"/"
+  local f
+  for f in LICENSE COPYING; do
+    [ -f "$dir/$f" ] && cp "$dir/$f" "$STAGE/$pkg/usr/share/doc/$pkg/copyright"
+  done
+  chmod -R u=rwX,go=rX "$STAGE/$pkg"
+  make_deb "$pkg" "$ver" "$desc" "$deps"
+  install_deb "$DEBS/${pkg}_${ver}_amd64.deb"
+}
+
+step_gems() {
+  gem_deb abstract_method ruby-abstract-method-deb12 "Ruby - gem abstract_method (méthodes abstraites, utilisée par YaST)"
+  gem_deb cheetah ruby-cheetah-deb12 "Ruby - gem cheetah (exécution de commandes, utilisée par YaST)" \
+    "ruby, ruby-abstract-method-deb12"
+  gem_deb cfa ruby-cfa-deb12 "Ruby - gem cfa (modèles de fichiers de configuration via Augeas, utilisée par YaST)" \
+    "ruby, ruby-augeas"
 }
 
 step_storage-compat() {
@@ -355,7 +390,7 @@ step_smoke() {
 
 # --------------------------------------------------------------------------
 
-[ $# -gt 0 ] || { sed -n '2,20p' "$0"; exit 1; }
+[ $# -gt 0 ] || { sed -n '2,21p' "$0"; exit 1; }
 for s in "$@"; do
   declare -F "step_$s" >/dev/null || { echo "Étape inconnue : $s"; exit 1; }
 done

@@ -133,6 +133,8 @@ Carte Wi-Fi dans la VM depuis le 2026-12-05 : clé USB Realtek RTL8188EUS (`wlxd
 | `yast host list` | ✅ VM | |
 | Écran « Hostnames » (`yast2 host`) | ✅ VM | ajout, modification, suppression d'une entrée de `/etc/hosts` dans le vrai écran ncurses ; confirmation pour les entrées système ; comme sur SUSE, le fichier est réécrit (les commentaires remontent en tête) |
 | `yast remote` (bureau à distance VNC) | — | repose sur des outils SUSE (vncmanager) ; hors périmètre réseau ; **masqué** du centre de contrôle `yast` (`Hidden=true`) |
+| Installation sur une Debian 12 neuve | ✅ PC | **corrigé** : gems Ruby emballées en `.deb` (`apt install` suffit) ; backend NetworkManager détecté sur une Debian de bureau |
+| Traductions de l'interface | ❌ | écrans en anglais quelle que soit la langue (`yast2-trans-*` de SUSE non porté) |
 | Avertissement « Cannot find termcap » | — | message de ncurses quand `TERM` n'est pas défini (SSH sans terminal) ; sans effet |
 
 ## 11. Hors périmètre

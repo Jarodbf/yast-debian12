@@ -55,8 +55,11 @@ Référence upstream : branche `SLE-15-SP6` (voir `src/MANIFEST.txt` pour les co
 - Bibliothèques CMake installées dans le répertoire multiarch Debian
   (`/usr/lib/x86_64-linux-gnu`, plugins libyui dans `.../yui/`) au lieu de `/usr/lib64` (SUSE).
 - Gems absentes de Debian (`cfa`, `cheetah`, `abstract_method`, `yast-rake`,
-  `packaging_rake_tasks`) : `gem install` système, versions relevées dans `logs/gems-versions.txt`.
-  À terme : paquets `gem2deb`.
+  `packaging_rake_tasks`) : `gem install` système dans le conteneur, versions relevées dans
+  `logs/gems-versions.txt`. Les trois gems utilisées à l'exécution (`cfa`, `cheetah`,
+  `abstract_method`) sont emballées par l'étape `gems` en `ruby-cfa-deb12`, `ruby-cheetah-deb12`,
+  `ruby-abstract-method-deb12` (fichiers de `lib/` dans `vendor_ruby`, version écrite en dur à la place
+  de la lecture du fichier `VERSION` de la gem, comme gem2deb) ; `yast2-deb12` en dépend.
 
 ### Patchs source (branche `debian12` de chaque dépôt)
 | Dépôt         | Commit  | Écart |
@@ -200,7 +203,7 @@ espace de noms réseau isolé) : route ajoutée, eth1 DHCP → statique, DNS mis
 VM « debian 12 » (Debian 12.15, systemd, udev, ifupdown 0.8.41, NetworkManager installé) :
 `enp0s3` = NAT/DHCP (accès SSH 127.0.0.1:2222, jamais modifiée par les tests), `enp0s8` = réseau interne
 `yasttest` (carte de test). Installation par `scripts/06-install-vm.ps1` : `apt install` des `.deb`
-(sauf yast2-devtools) puis `gem install cfa:1.0.2 cheetah:1.0.0 abstract_method:1.2.1`.
+(sauf yast2-devtools) ; plus aucun `gem install` depuis les paquets `ruby-*-deb12` (2026-12-05).
 
 Smoke test (2026-12-04) : `.probe.netcard` voit enp0s3 et enp0s8 ; `Package.Installed("NetworkManager")`
 traduit en `network-manager` ; backend détecté `:ifupdown` (NetworkManager activé, mais ifupdown configure
@@ -343,6 +346,19 @@ STARTMODE=ifplugd de SUSE → **paquet Debian `ifplugd`** (ajouté à `Lan.Packa
 sans module. Sur Debian le premier groupe de la liste est vide : il était caché, mais c'est lui qui
 remplissait le panneau de droite (vide sous « System » tant qu'on ne bougeait pas). Le premier groupe
 est maintenant pris après le filtrage. Vérifié dans la session tmux de la VM.
+
+### PC physique, Debian 12 neuve (2026-12-05)
+Debian 12.15 de bureau (NetworkManager), adaptateur USB RJ45 AX88179 (accès SSH, géré par
+NetworkManager, jamais modifié) et carte Wi-Fi Intel 7265 (`wlo1`).
+- **Corrigé** : `apt install` des `.deb` suffisait en apparence, mais `yast2 lan` s'arrêtait sur
+  « cannot load such file -- cheetah » : les gems n'étaient installées que par `gem install` dans le
+  script de la VM. Elles sont maintenant dans des paquets (étape `gems`, voir étape 2). Deuxième
+  erreur trouvée ensuite : `abstract_method` et `cheetah` lisent un fichier `VERSION` hors de `lib/`.
+- Après correction, sans aucune préparation : `yast2 lan list` voit les deux cartes, backend détecté
+  `NetworkManager`, l'assistant s'ouvre avec l'avertissement de SUSE (« Network is currently handled by
+  NetworkManager… »), onglets lisibles, sortie sans écriture.
+- Interface en anglais même avec `LANG=fr_FR.UTF-8` : les traductions (`yast2-trans-*` sur SUSE,
+  dépôt `yast-translations`) ne sont pas portées.
 
 ### VM : carte Wi-Fi (2026-12-05)
 Clé USB Realtek RTL8188EUS (0bda:8179) passée à la VM par un filtre USB VirtualBox.

@@ -17,7 +17,5 @@ ssh @ssh "rm -rf /root/yast-debs && mkdir -p /root/yast-debs"
 scp -i $key -P 2222 -o BatchMode=yes -q $debs root@127.0.0.1:/root/yast-debs/
 
 # apt installe aussi les dépendances Debian (Ruby 3.1, ruby-*, hwinfo, augeas...)
+# (les gems absentes de Debian 12 sont dans les paquets ruby-*-deb12)
 ssh @ssh "export DEBIAN_FRONTEND=noninteractive; apt-get update -qq && apt-get install -y -q --reinstall /root/yast-debs/*.deb > /root/yast-install.log 2>&1; echo apt exit=`$?"
-
-# gems absentes de Debian 12 (mêmes versions que dans le conteneur de build)
-ssh @ssh "gem install --no-document --conservative cfa:1.0.2 cheetah:1.0.0 abstract_method:1.2.1"
