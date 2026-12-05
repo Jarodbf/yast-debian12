@@ -97,8 +97,9 @@ Légende :
 | Réglages experts (canal, débit, point d'accès) | ❌ | non écrits |
 | Recherche des réseaux (bouton Scan) | ⚠️ | demande `wireless-tools` |
 
-Pas de carte Wi-Fi dans la VM : ce qui sera ajouté ne pourra être vérifié que par les tests, ou sur une
-machine qui a une carte Wi-Fi.
+Carte Wi-Fi dans la VM depuis le 2026-12-05 : clé USB Realtek RTL8188EUS (`wlxd03745665bb5`), pilote
+`rtl8xxxu` du noyau 6.12 de bookworm-backports, contrôleur USB 3.0 de VirtualBox ; détectée par YaST
+(`.probe.netcard`), 4 points d'accès vus par `iw` et `iwlist` (bouton Scan).
 
 ## 8. Onglet Routage
 

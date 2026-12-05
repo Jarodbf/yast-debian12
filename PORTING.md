@@ -267,6 +267,18 @@ Corrections issues de ces tests (yast-network) :
 Messages sans conséquence dans le y2log : `network.service` (alias SUSE) introuvable,
 `.sysconfig.windowmanager.KDE_USE_IPV6`, lecture de `dev_port` dans `/sys/class_net/…` (upstream).
 
+### VM : carte Wi-Fi (2026-12-05)
+Clé USB Realtek RTL8188EUS (0bda:8179) passée à la VM par un filtre USB VirtualBox.
+- Noyau 6.1 de Debian 12 : seul le pilote « staging » `r8188eu` la gère ; le micrologiciel se charge
+  (`firmware-realtek`, dépôt `non-free-firmware`) mais aucun réseau n'est vu.
+- Noyau **6.12 de bookworm-backports** : pilote `rtl8xxxu` ; avec le contrôleur USB 2.0 (EHCI) de
+  VirtualBox, « failed to parse EFuse » ; avec le contrôleur **USB 3.0 (xHCI)**, la clé fonctionne.
+  Les noyaux 6.1 restent installés (menu GRUB « Advanced options »).
+- NetworkManager lance ses propres recherches de réseaux sur une carte qu'il gère, ce qui fait échouer
+  celles de `iw` / `iwlist` : `nmcli device set <carte> managed no` avant un scan manuel. Une fois la
+  carte déclarée dans `/etc/network/interfaces` par YaST, NetworkManager la laisse de toute façon.
+- YaST détecte la clé (`.probe.netcard`, type Wi-Fi) ; le socle YaST fonctionne à l'identique sur 6.12.
+
 ### Bibliothèques YaST (autotools)
 `y2tool get-lib` renvoie `lib` sur Debian : les bibliothèques YaST vont dans `/usr/lib`
 (et `/usr/lib/YaST2/plugin`), pas dans le répertoire multiarch.
