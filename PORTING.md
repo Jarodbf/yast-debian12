@@ -308,6 +308,12 @@ une notion de firewalld, et le code pare-feu de YaST (`y2firewall`) ne parle qu'
   « public », la zone par défaut : ssh, dhcpv6-client). Ne pas activer `nftables.service` en même temps.
 - Sur SUSE (pas de `/etc/debian_version`), l'écran garde « Firewall is not installed. ».
 
+### Centre de contrôle `yast` : premier groupe vide (2026-12-05)
+`clients/menu.rb` (yast-yast2) calculait le groupe affiché à l'ouverture avant de retirer les groupes
+sans module. Sur Debian le premier groupe de la liste est vide : il était caché, mais c'est lui qui
+remplissait le panneau de droite (vide sous « System » tant qu'on ne bougeait pas). Le premier groupe
+est maintenant pris après le filtrage. Vérifié dans la session tmux de la VM.
+
 ### VM : carte Wi-Fi (2026-12-05)
 Clé USB Realtek RTL8188EUS (0bda:8179) passée à la VM par un filtre USB VirtualBox.
 - Noyau 6.1 de Debian 12 : seul le pilote « staging » `r8188eu` la gère ; le micrologiciel se charge
