@@ -48,7 +48,7 @@ Légende :
 |---|---|---|
 | Pas d'adresse (port de bond / bridge) | ✅ VM | `inet manual` |
 | DHCP IPv4 | ✅ VM | bail obtenu, redémarrage, libération du bail |
-| DHCP IPv6 / IPv4+IPv6 | ⚠️ | `inet6 dhcp` / `auto` écrit ; pas de serveur DHCPv6 pour tester |
+| DHCP IPv6 / IPv4+IPv6 | ✅ VM | **corrigé** : écrit `inet6 auto` (SLAAC + DHCPv6 sans état), comme l'installeur Debian ; `inet6 dhcp` faisait échouer `ifup` sans serveur DHCPv6 |
 | Zeroconf / DHCP+Zeroconf (autoip) | ❌ | `inet ipv4ll` écrit, mais `avahi-autoipd` n'est pas installé |
 | iBFT | ❌ | écrit comme `manual` |
 | Adresse statique, masque ou préfixe | ✅ VM | |
@@ -88,8 +88,8 @@ Légende :
 
 | Fonction | État | Remarque |
 |---|---|---|
-| ESSID | ✅ tests | `wpa-ssid` |
-| WPA-PSK | ✅ tests | `wpa-psk` |
+| ESSID | ✅ VM | `wpa-ssid` |
+| WPA-PSK | ✅ VM | connexion réelle à un point d'accès WPA2 (clé USB Realtek), bail DHCP, routeur joignable |
 | Ouvert (sans chiffrement) | ⚠️ | |
 | WEP (clés) | ❌ | non écrit |
 | WPA-EAP (TLS, TTLS, PEAP, identité, certificats) | ❌ | non écrit |
