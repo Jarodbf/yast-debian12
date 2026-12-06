@@ -1,0 +1,9 @@
+# Keeps the GitHub Actions of .github/workflows/build.yml up to date (pinned by
+# commit SHA). The debian:12 image digest is updated by hand: Dependabot does not
+# read the container images of workflows.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

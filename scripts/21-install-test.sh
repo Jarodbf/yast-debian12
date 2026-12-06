@@ -1,0 +1,72 @@
+#!/bin/bash
+# Installation test on a fresh Debian 12 (container or disposable machine), as root:
+#
+#   bash scripts/21-install-test.sh <folder with the .deb files>
+#
+# 1. apt installs the packages (all but yast2-devtools-deb12, as the README says):
+#    their Depends must be enough on a system that never had YaST;
+# 2. command line: yast lan / dns / routing / timezone;
+# 3. screens (ncurses, in tmux): yast2 lan, yast2 timezone, yast2 ntp-client;
+#    systemd-timesyncd is missing from a minimal container: the NTP module must
+#    offer to install it, and install it with apt;
+# 4. apt purge: no file of the packages left.
+set -uo pipefail
+DEBS=$(cd "${1:?usage: $0 <folder with the .deb files>}" && pwd)
+export LANG=C.UTF-8 TERM=xterm DEBIAN_FRONTEND=noninteractive
+failed=0
+
+check() {   # check <label> <command...>
+  local label=$1; shift
+  if "$@"; then echo "PASS  $label"; else echo "FAIL  $label"; failed=1; fi
+}
+
+# screen <session> <text> [<seconds>]: waits for a text in a tmux session
+screen() {
+  local i
+  for ((i = 0; i < ${3:-60}; i++)); do
+    tmux capture-pane -p -t "$1" 2>/dev/null | grep -q -- "$2" && return 0
+    sleep 1
+  done
+  echo "--- screen $1:"; tmux capture-pane -p -t "$1" 2>/dev/null | grep -v '^\s*$'
+  return 1
+}
+
+# yast2 <module> in tmux; the session ends with the exit code of YaST
+start() { tmux new-session -d -s "$1" -x 100 -y 30 "yast2 $1; echo \"exit=\$?\"; sleep 600"; }
+
+apt-get update -qq
+mapfile -t pkgs < <(ls "$DEBS"/*.deb | grep -v yast2-devtools-deb12)
+check "apt installs ${#pkgs[@]} packages and their dependencies" \
+  apt-get install -y -qq --no-install-recommends "${pkgs[@]}"
+apt-get install -y -qq --no-install-recommends tmux >/dev/null
+
+check "yast lan list" bash -c 'yast lan list 2>&1 | grep -q bootproto'
+check "yast dns list" bash -c 'yast dns list 2>&1 | grep -q "Name Servers"'
+check "yast routing list" bash -c 'yast routing list 2>&1 | grep -q Destination'
+check "yast timezone summary" bash -c 'yast timezone summary 2>&1 | grep -q "Current Time Zone"'
+
+start lan
+check "yast2 lan: Network Settings" screen lan "Network Settings"
+tmux send-keys -t lan F9
+check "yast2 lan: closed by Cancel" screen lan "exit=" 30
+
+start ntp-client
+check "yast2 ntp-client: offers systemd-timesyncd" screen ntp-client "systemd-timesyncd"
+tmux send-keys -t ntp-client Enter
+check "yast2 ntp-client: NTP Configuration" screen ntp-client "NTP Configuration" 180
+check "systemd-timesyncd installed by YaST" bash -c 'dpkg -s systemd-timesyncd 2>/dev/null | grep -q "Status: install ok installed"'
+check "no chrony" bash -c '! dpkg -s chrony >/dev/null 2>&1'
+tmux send-keys -t ntp-client F9
+check "yast2 ntp-client: closed by Cancel" screen ntp-client "exit=" 30
+
+start timezone
+check "yast2 timezone: Clock and Time Zone" screen timezone "Clock and Time Zone"
+tmux send-keys -t timezone F9
+check "yast2 timezone: closed by Cancel" screen timezone "exit=" 30
+tmux kill-server 2>/dev/null
+
+check "apt purge" apt-get purge -y -qq '*-deb12'
+check "no file left" bash -c '! ls -d /usr/share/YaST2 /usr/lib/YaST2 /var/log/YaST2 /var/lib/YaST2 /etc/YaST2 2>/dev/null | grep -q .'
+check "no yast command left" bash -c '! command -v yast yast2 >/dev/null'
+
+exit $failed

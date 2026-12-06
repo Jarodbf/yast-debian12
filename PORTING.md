@@ -603,6 +603,20 @@ hand. Changes needed for a build from scratch, checked in a clean local containe
 - Clones without CRLF conversion (`core.autocrlf=false`): with Git for Windows, the `+6` packages
   built from the new yast-country and yast-ntp-client clones first had 99 files with CRLF endings.
 
+### Reproducible builds, installation test (2026-12-06)
+- `deb12-6` is reproducible: the two GitHub runs of commit `c6d1a26` (push on main, tag) and a rebuild
+  on the local PC from GitHub only (`scripts/20-rebuild-release.sh deb12-6`, other folder, other
+  machine) gave the same 15 files, byte for byte. Nothing had to be changed: fixed `SOURCE_DATE_EPOCH`
+  (commit time), `gzip -n`, fixed gem versions, same Debian 12 image.
+- Workflow: actions pinned by commit SHA and the `debian:12` image by digest (12.15); Dependabot keeps the actions up to date, the image digest is
+  updated by hand. New jobs required before a release: `install-test` (`scripts/21-install-test.sh`:
+  apt installs the packages on a fresh Debian 12 with their dependencies, `yast lan/dns/routing/timezone`
+  on the command line, the `yast2 lan`, `yast2 ntp-client` and `yast2 timezone` screens in tmux, YaST
+  installs the missing systemd-timesyncd with apt, then `apt purge` leaves no file) and `reproducible`
+  (second build from a new clone, compared with the first one).
+- `build.sh check` also writes `logs/build-env.txt` (Debian packages of the build container and gem
+  versions), attached to the releases as `BUILDENV.txt` with `MANIFEST.txt`.
+
 ### YaST libraries (autotools)
 `y2tool get-lib` returns `lib` on Debian: the YaST libraries go to `/usr/lib`
 (and `/usr/lib/YaST2/plugin`), not to the multiarch directory.

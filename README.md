@@ -167,6 +167,20 @@ The answer names the workflow and the commit; a file changed after the build, or
 is refused. `SHA256SUMS` only checks that the download is complete
 (`sha256sum -c --ignore-missing SHA256SUMS`).
 
+The builds are **reproducible**: built again from the same sources, the packages are identical,
+byte for byte. Before each release the workflow builds everything a second time from a new clone and
+compares, then installs the packages on a fresh Debian 12 and opens the YaST screens. You can rebuild
+a release yourself, with Docker, and compare it with the published files:
+
+```sh
+docker run --rm -v "$PWD/scripts:/s:ro" debian:12 bash /s/20-rebuild-release.sh deb12-6
+```
+
+`MANIFEST.txt` (commits of the YaST sources) and `BUILDENV.txt` (versions of the Debian packages
+used for the build) are attached to each release from `deb12-7` on. A rebuild made much later can
+differ if Debian 12 updated the compiler or Ruby in the meantime: `BUILDENV.txt` says which versions
+to use then.
+
 ## Usage
 
 Run as root:

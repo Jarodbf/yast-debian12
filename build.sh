@@ -556,6 +556,14 @@ $' "$tmp" || true)
     dpkg-deb -f "$f" Version | grep -q -- "$DEBREV\$" || { echo "$f: version without $DEBREV"; exit 1; }
   done
   ( cd "$DEBS" && sha256sum -- *.deb > SHA256SUMS && cat SHA256SUMS )
+  log "build environment (logs/build-env.txt)"
+  { echo "# Debian $(cat /etc/debian_version), packages of the build container"
+    dpkg-query -W -f '${Package} ${Version} ${Architecture}
+' | grep -v -- '-deb12 '
+    echo "# gems"
+    gem list --local | grep -E '^(cfa|cheetah|abstract_method|yast-rake|packaging_rake_tasks) '
+  } > "$LOGS/build-env.txt"
+  wc -l < "$LOGS/build-env.txt"
 }
 
 step_smoke() {

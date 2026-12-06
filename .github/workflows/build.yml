@@ -1,13 +1,20 @@
 # Builds every package from the sources on GitHub, in a clean Debian 12 container.
 #
-# - On each push and pull request: build, rspec tests, checks (lintian, line
-#   endings). The .deb files are kept as an artifact of the run.
-# - On a tag deb12-N: the same build, then a signed build provenance attestation
-#   for each .deb (proof that it was built by this workflow, from this commit),
-#   and a DRAFT release with the .deb files and SHA256SUMS. The release is
-#   published by hand after review.
+# - build: on each push and pull request, build, rspec tests, checks (lintian,
+#   line endings). The .deb files are kept as an artifact of the run.
+# - install-test: the packages installed on a fresh Debian 12, YaST command line
+#   and screens, then purged (scripts/21-install-test.sh).
+# - reproducible (pushes only): a second build, from a new clone of GitHub, in
+#   another folder; its packages must be identical, byte for byte, to those of
+#   the build job (scripts/20-rebuild-release.sh).
+# - release (tags deb12-N, when the three jobs above pass): a signed build
+#   provenance attestation for each .deb (proof that it was built by this
+#   workflow, from this commit) and a DRAFT release with the .deb files,
+#   SHA256SUMS, MANIFEST.txt (source commits) and BUILDENV.txt (Debian packages
+#   of the build container). The release is published by hand after review.
 #
-# Check a downloaded package:
+# Actions are pinned by commit SHA (updated by Dependabot, .github/dependabot.yml)
+# and the container image by digest (updated by hand). Check a downloaded package:
 #   gh attestation verify yast2-network-deb12_<version>_amd64.deb --repo Jarodbf/yast-debian12
 name: build
 
@@ -24,7 +31,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    container: debian:12
+    container: debian:12@sha256:1d04200c2ece1d4d75a2a6f8e11ebce7d86a2ae28b34bb2c9cbb3ee9f4953e75 # 12.15
     timeout-minutes: 120
     env:
       LANG: C.UTF-8
@@ -34,7 +41,7 @@ jobs:
           apt-get update -qq
           apt-get install -y --no-install-recommends git ca-certificates
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Sources at the pinned commits
         run: |
@@ -59,36 +66,73 @@ jobs:
         run: bash build.sh network-test time-test
 
       - name: Checks and SHA256SUMS
-        run: bash build.sh check
+        run: |
+          bash build.sh check
+          cp src/MANIFEST.txt debs/MANIFEST.txt
+          cp logs/build-env.txt debs/BUILDENV.txt
 
       - name: Logs
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: logs
           path: logs/
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: debs
           path: |
             debs/*.deb
             debs/SHA256SUMS
-            src/MANIFEST.txt
+            debs/MANIFEST.txt
+            debs/BUILDENV.txt
           if-no-files-found: error
+
+  install-test:
+    needs: build
+    runs-on: ubuntu-latest
+    container: debian:12@sha256:1d04200c2ece1d4d75a2a6f8e11ebce7d86a2ae28b34bb2c9cbb3ee9f4953e75 # 12.15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: debs
+          path: debs
+      - run: bash scripts/21-install-test.sh debs
+
+  reproducible:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    container: debian:12@sha256:1d04200c2ece1d4d75a2a6f8e11ebce7d86a2ae28b34bb2c9cbb3ee9f4953e75 # 12.15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: checkout
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: debs
+          path: first-build
+      - name: Second build, compared with the first one
+        run: |
+          SUMS=$PWD/first-build/SHA256SUMS DIR=/rebuild REPO=$GITHUB_REPOSITORY \
+            bash checkout/scripts/20-rebuild-release.sh "$GITHUB_SHA"
 
   release:
     if: startsWith(github.ref, 'refs/tags/deb12-')
-    needs: build
+    needs: [build, install-test, reproducible]
     runs-on: ubuntu-latest
     permissions:
       contents: write      # draft release
       id-token: write      # signing of the attestations (Sigstore)
       attestations: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: debs
+          path: debs
 
       # GitHub turns "~" into "." in release asset names: the files are renamed
       # first, so that SHA256SUMS and the attestations name the files as they
@@ -100,7 +144,7 @@ jobs:
           sha256sum -- *.deb > SHA256SUMS
           sha256sum -c SHA256SUMS
 
-      - uses: actions/attest-build-provenance@v2
+      - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
         with:
           subject-path: debs/*.deb
 
@@ -110,5 +154,5 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft \
             --title "$GITHUB_REF_NAME" --verify-tag \
-            --notes "Built by GitHub Actions from commit $GITHUB_SHA (run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). Each .deb has a build provenance attestation: \`gh attestation verify <file>.deb --repo $GITHUB_REPOSITORY\`. Source commits: MANIFEST.txt." \
-            debs/*.deb debs/SHA256SUMS src/MANIFEST.txt
+            --notes "Built by GitHub Actions from commit $GITHUB_SHA (run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID), built a second time from a new clone with identical results, and installed on a fresh Debian 12. Each .deb has a build provenance attestation: \`gh attestation verify <file>.deb --repo $GITHUB_REPOSITORY\`. MANIFEST.txt: source commits. BUILDENV.txt: Debian packages of the build container. To rebuild and compare yourself: \`scripts/20-rebuild-release.sh $GITHUB_REF_NAME\`." \
+            debs/*.deb debs/SHA256SUMS debs/MANIFEST.txt debs/BUILDENV.txt
