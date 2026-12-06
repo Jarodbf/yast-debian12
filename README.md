@@ -12,11 +12,15 @@ PC (Ethernet, bond with LACP, bridge, VLAN, Wi-Fi, dummy, TUN/TAP, DNS, routing,
 firewall zones with firewalld, cable-connection start mode with ifplugd…). See
 [FEATURES.md](FEATURES.md) for the full list and [PORTING.md](PORTING.md) for how it was ported.
 
+The **date and time** modules are ported too: `yast2 timezone` (time zone, hardware clock) and
+`yast2 ntp-client` (time synchronization). They use what Debian ships by default,
+**systemd-timesyncd** and **timedatectl**, not SUSE's chrony and `/etc/sysconfig/clock`.
+
 The interface is in English only.
 
 ## What is ported
 
-Only the **network module** is ported so far. The other YaST modules are not.
+The **network** and **date and time** modules are ported so far. The other YaST modules are not.
 
 ✅ ported and tested on Debian 12 · ❌ not ported · — SUSE only, no point on Debian
 
@@ -26,7 +30,7 @@ Only the **network module** is ported so far. The other YaST modules are not.
 | Network | Hostnames (`/etc/hosts`) | yast2-network | ✅ |
 | Network | Remote Administration (VNC) | yast2-network | ❌ hidden: relies on SUSE tools |
 | Network | Proxy | yast2-proxy | ❌ |
-| Network | NTP Configuration | yast2-ntp-client | ❌ |
+| Network | NTP Configuration | yast2-ntp-client | ✅ systemd-timesyncd |
 | Network | NFS client / NFS server | yast2-nfs-client, yast2-nfs-server | ❌ |
 | Network | Samba / Windows domain | yast2-samba-client, yast2-samba-server | ❌ |
 | Network | iSCSI initiator / target | yast2-iscsi-client, yast2-iscsi-lio-server | ❌ |
@@ -37,7 +41,7 @@ Only the **network module** is ported so far. The other YaST modules are not.
 | System | Boot loader (GRUB 2) | yast2-bootloader | ❌ |
 | System | Partitioner | yast2-storage-ng | ❌ |
 | System | Services Manager (systemd) | yast2-services-manager | ❌ |
-| System | Date and time | yast2-country | ❌ |
+| System | Date and time | yast2-country | ✅ timedatectl |
 | System | Language, keyboard | yast2-country | ❌ |
 | System | Kernel settings | yast2-tune | ❌ |
 | System | Kernel dump | yast2-kdump | ❌ |
@@ -92,6 +96,29 @@ list), except these few, which have no Debian equivalent:
 
 </details>
 
+<details>
+<summary><b>Date and time modules</b>: what is ported in detail</summary>
+
+| Feature | On SUSE | On Debian |
+|---|---|---|
+| Time synchronization service | chrony (`chronyd`) | systemd-timesyncd, installed and enabled by default on Debian |
+| NTP servers | `/etc/chrony.conf` | drop-in `/etc/systemd/timesyncd.conf.d/50-yast.conf` (`NTP=`); with no server, Debian's `debian.pool.ntp.org` |
+| Servers from DHCP ("Dynamic") | netconfig | dhclient hook of Debian's systemd-timesyncd; "Static" ignores them (empty `NTP=` first) |
+| Start: now and on boot / manually | chronyd service | `timedatectl set-ntp`, service enabled or disabled |
+| Synchronize without daemon (timer) | `yast-timesync.timer` | ❌ not offered: timesyncd is light enough to run |
+| Server test, "Synchronize now" | `chronyd -q` | built-in SNTP query (RFC 4330), clock set with `date` |
+| `iburst` / `offline` server options | chrony options | ❌ hidden: timesyncd has none |
+| NTP server discovery by SLP | yast2-slp | ❌ SUSE only |
+| Time zone | `/etc/sysconfig/clock`, `zic`, `/etc/localtime` | `timedatectl set-timezone` |
+| Hardware clock in UTC or local time | `/etc/adjtime`, `hwclock` | `timedatectl set-local-rtc` |
+| Set the date and time by hand | `date`, `hwclock` | same (time synchronization stopped first) |
+| initrd rebuilt after a change | dracut | not needed on Debian |
+
+If **chrony** is installed (it replaces systemd-timesyncd on Debian), `yast2 ntp-client` says so and
+stops: it never removes a time service you chose.
+
+</details>
+
 ## Installation
 
 The project is shipped as `.deb` files, attached to each
@@ -131,6 +158,8 @@ yast lan list        # command line: list the interfaces
 yast lan help        # command line: all the commands
 yast dns list        # DNS settings
 yast routing list    # routes
+yast2 timezone       # time zone, hardware clock, date and time
+yast2 ntp-client     # time synchronization (systemd-timesyncd)
 ```
 
 YaST detects which tool manages the network (ifupdown or NetworkManager). To switch from one to
@@ -154,7 +183,7 @@ first (into `src/`, at the commits the published packages were built from):
 bash scripts/00-fetch-sources.sh
 docker run -dit --name yast-deb12 --privileged -v "$PWD:/work" debian:12
 docker exec yast-deb12 bash /work/build.sh deps libyui libyui-ncurses devtools core \
-  ycp-ui-bindings ruby-bindings hardware-detection gems yast2 storage-compat network
+  ycp-ui-bindings ruby-bindings hardware-detection gems yast2 storage-compat network \n  country ntp-client
 ```
 
 The YaST sources are in `src/`, one Git repository per component. The components changed for
@@ -162,17 +191,20 @@ Debian come from the `debian12` branch of their forks
 ([yast-network](https://github.com/Jarodbf/yast-network/tree/debian12),
 [yast-yast2](https://github.com/Jarodbf/yast-yast2/tree/debian12),
 [yast-devtools](https://github.com/Jarodbf/yast-devtools/tree/debian12),
-[yast-ruby-bindings](https://github.com/Jarodbf/yast-ruby-bindings/tree/debian12)); the other ones
+[yast-ruby-bindings](https://github.com/Jarodbf/yast-ruby-bindings/tree/debian12),
+[yast-country](https://github.com/Jarodbf/yast-country/tree/debian12),
+[yast-ntp-client](https://github.com/Jarodbf/yast-ntp-client/tree/debian12)); the other ones
 are used unchanged from the upstream `SLE-15-SP6` branch.
 `build.sh` builds them with the `/usr` prefix and writes the packages to `debs/`; run it without
 arguments to see every step. The tests of the network module run with:
 
 ```sh
 docker exec yast-deb12 bash /work/build.sh network-test
+docker exec yast-deb12 bash /work/build.sh time-test     # date and time modules
 ```
 
 `scripts/` holds the checks run on the test machines (backend switch, Wi-Fi, DNS, DHCP,
-NetworkManager scenarios, package upgrade and removal…).
+NetworkManager scenarios, date and time scenarios, package upgrade and removal…).
 
 ## Licenses
 

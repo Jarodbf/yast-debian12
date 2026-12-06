@@ -193,3 +193,6 @@ DNS and routing read-only). On Debian, YaST reads and writes the NetworkManager 
     on 2026-12-06 static routes, DHCP options and a reboot of the PC.
 13. ~~**Package quality**~~: done on 2026-12-06 (lintian, `scripts/18-package-lifecycle.sh`: upgrade, removal, purge,
     installation on a system without YaST).
+14. ~~**Date and time modules**~~: done on 2026-12-06 (`yast2 ntp-client` with systemd-timesyncd, `yast2 timezone`
+    with timedatectl; `scripts/19-time-scenarios.rb` all PASS on the VM). Their features are listed in the README,
+    "Date and time modules".

@@ -535,6 +535,56 @@ Packages `~deb12+4`: VM upgrade `+3` → `+4` all PASS (network unchanged), PC u
 `root@localhost`, reported by lintian). Rebuild `~deb12+5`: 336 rspec examples, 0 failures; VM upgrade
 all PASS; PC upgrade with profiles unchanged.
 
+### Date and time: systemd-timesyncd and timedatectl (2026-12-06, `~deb12+6`)
+Two more modules: `yast2-ntp-client` and the time zone part of `yast2-country` (new packages
+`yast2-ntp-client-deb12` and `yast2-country-deb12`, `debian12` branches). Rule followed: YaST adapts to
+what a Debian 12 install already uses, it does not bring SUSE's tools along. So chrony, netconfig and
+`/etc/sysconfig/clock` are replaced by systemd-timesyncd and timedatectl, which Debian installs and
+enables by default.
+
+NTP client (`src/yast-ntp-client`):
+- New `CFA::TimesyncdConf` (`src/lib/cfa/timesyncd_conf.rb`), same interface as `CFA::ChronyConf`:
+  the servers go to the drop-in `/etc/systemd/timesyncd.conf.d/50-yast.conf` (`NTP=`), removed when
+  the list is emptied (timesyncd then uses Debian's `FallbackNTP`, `debian.pool.ntp.org`).
+- Policy: "Dynamic" keeps the servers received by DHCP (dhclient hook of Debian's timesyncd,
+  `/run/systemd/timesyncd.conf.d/01-dhclient.conf`); "Static" writes an empty `NTP=` first, which drops
+  them. No netconfig, so the custom policy text is not offered.
+- Service: `systemd-timesyncd`, switched with `timedatectl set-ntp` and enabled/disabled. The
+  "synchronize without daemon" mode (`yast-timesync.timer`) is not offered and not installed.
+- Server test and "synchronize now" used `chronyd -q`: replaced by a small SNTP client
+  (`src/lib/y2ntp_client/sntp.rb`, RFC 4330), the clock is set with `date --set`.
+- No `iburst`/`offline` options (timesyncd has none), no SLP discovery (yast2-slp is SUSE only;
+  `SLPAPI` imported only when used).
+- If chrony is installed (on Debian it replaces timesyncd), `Read` shows an error and stops: installing
+  timesyncd would make apt remove it.
+- yast-network: `Lan.dhcp_ntp_servers` reads the dhclient drop-in with ifupdown;
+  `Y2Network::NtpServer.default_servers` returns `N.debian.pool.ntp.org` (and `Product`, missing
+  `InstURL` on Debian, is imported only when used). yast2: `PackageSystem` maps `chrony` →
+  `systemd-timesyncd`.
+
+Time zone (`src/yast-country/timezone`): `Set` and `Save` run `timedatectl set-timezone` and
+`timedatectl set-local-rtc` (only when `/etc/adjtime` changes); no `zic`, no `/etc/sysconfig/clock`,
+no dracut. Leaving the "Change Date and Time" dialog with a manual time stops the synchronization
+(`timedatectl set-ntp false`), otherwise timesyncd would set the clock back. The language and
+keyboard parts of yast2-country are not packaged.
+
+Found by the scenarios on the VM (`scripts/19-time-scenarios.rb`) and fixed:
+- `timedatectl` writes a relative link (`/etc/localtime -> ../usr/share/zoneinfo/…`): `Read` did not
+  recognize it and found no time zone.
+- `/etc/adjtime` changed by timedatectl was not seen: the `.etc.adjtime` agent keeps the first content
+  it read; on Debian the file is read with `.target.string`.
+- `hwclock --set --date="12/6/2026 18:52:42"`: util-linux 2.38 refuses this format ("invalid date"), so
+  setting the time by hand left the hardware clock unchanged; on Debian YaST gives an ISO date.
+- Debian 12's systemd no longer writes `/etc/timezone`; `/etc/localtime` is the reference.
+
+Tests: `build.sh time-test` (211 + 90 rspec examples, 0 failures; `test/ntp_client_test.rb` left out:
+its chrony fixture uses `iburst`, which the chrony lens of Debian's augeas 1.14 rejects).
+`scripts/19-time-scenarios.rb` on the VM, all PASS: servers, static policy, server test (pool,
+unreachable address, unknown name), manual mode, sync once after a clock one hour wrong, start on boot,
+time zone change and back, hardware clock in local time and back, date and time set by hand (system and
+hardware clocks), then the saved state restored. The `yast2 ntp-client` and `yast2 timezone` screens
+were driven in tmux.
+
 ### YaST libraries (autotools)
 `y2tool get-lib` returns `lib` on Debian: the YaST libraries go to `/usr/lib`
 (and `/usr/lib/YaST2/plugin`), not to the multiarch directory.

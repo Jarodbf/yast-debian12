@@ -19,6 +19,9 @@
 #   storage-compat  minimal stand-in for yast2-storage-ng   -> yast2-storage-compat-deb12
 #   network         yast2-network                           -> yast2-network-deb12
 #   network-test    rspec tests of the Debian code (ifupdown, NetworkManager)
+#   country         yast-country, time zone part only       -> yast2-country-deb12
+#   ntp-client      yast-ntp-client (systemd-timesyncd)     -> yast2-ntp-client-deb12
+#   time-test       rspec tests of the Debian code of country and ntp-client
 #
 # Layout:
 #   /work/src/<repo>      git sources (patched, versioned)
@@ -35,7 +38,7 @@ STAGE=$B/stage
 DEBS=$WORK/debs
 LOGS=$WORK/logs
 BRANCH=SLE-15-SP6
-DEBREV="~deb12+5"            # Debian version suffix of our packages
+DEBREV="~deb12+6"            # Debian version suffix of our packages
 MAINT="Jarod Boulanger-Flémal <admin@oui6.be>"
 JOBS=$(nproc)
 
@@ -95,6 +98,8 @@ declare -A PKG_LICENSE=(
   [yast2-ruby-bindings-deb12]="GPL-2.0-only|https://github.com/yast/yast-ruby-bindings"
   [yast2-deb12]="GPL-2.0-only|https://github.com/yast/yast-yast2"
   [yast2-network-deb12]="GPL-2.0-only|https://github.com/yast/yast-network"
+  [yast2-country-deb12]="GPL-2.0-only|https://github.com/yast/yast-country"
+  [yast2-ntp-client-deb12]="GPL-2.0-only|https://github.com/yast/yast-ntp-client"
   [yast2-storage-compat-deb12]="GPL-2.0-only|YaST Debian 12 port (compat/y2storage)"
   [ruby-cfa-deb12]="LGPL-3.0-only|https://rubygems.org/gems/cfa"
   [ruby-cheetah-deb12]="MIT|https://rubygems.org/gems/cheetah"
@@ -450,6 +455,48 @@ step_network() {
   install_deb "$DEBS/yast2-network-deb12_${ver}_amd64.deb"
 }
 
+# Date and time: only the time zone part of yast-country is packaged. Keyboard
+# and language are not ported: their screens, clients and modules are left out,
+# except the Language module (the time zone module uses it).
+step_country() {
+  sync_src yast-country
+  local ver; ver=$(spec_version "$B/yast-country")$DEBREV
+  local root=$STAGE/yast2-country-deb12 y=$STAGE/yast2-country-deb12/usr/share/YaST2
+  rm -rf "${root:?}"
+  ( cd "$B/yast-country" && rake install DESTDIR="$root" )
+  rm -f "$y"/clients/{keyboard,language,select_language,inst_language,country_simple_proposal}*.rb         "$y"/modules/{Keyboard,Console}.rb "$y"/schema/autoyast/rnc/{keyboard,language}.rnc         "$y"/scrconf/{etc_vconsole_conf,sysconfig_console}.scr "$y"/data/consolefonts.json         "$root"/usr/share/applications/YaST2/org.opensuse.yast.{Keyboard,Language}.desktop
+  rm -rf "$y"/modules/YaPI "$y"/lib/y2keyboard "$y"/lib/y2country/widgets
+  find "$root/usr/share/icons" -name 'yast-keyboard*' -delete -o -name 'yast-language*' -delete
+  make_deb yast2-country-deb12 "$ver" "YaST - date and time (time zone, hardware clock)"     "yast2-deb12, tzdata, systemd"
+  install_deb "$DEBS/yast2-country-deb12_${ver}_amd64.deb"
+}
+
+# NTP configuration with systemd-timesyncd, Debian's default time service (YaST
+# installs it if missing); the chrony timer of SUSE is left out
+step_ntp-client() {
+  sync_src yast-ntp-client
+  local ver; ver=$(spec_version "$B/yast-ntp-client")$DEBREV
+  local root=$STAGE/yast2-ntp-client-deb12
+  rm -rf "${root:?}"
+  ( cd "$B/yast-ntp-client" && rake install DESTDIR="$root" )
+  rm -rf "$root/usr/lib/systemd"
+  rm -f "$root/usr/share/YaST2/data/yast-timesync.timer.erb"
+  make_deb yast2-ntp-client-deb12 "$ver" "YaST - NTP configuration (systemd-timesyncd)"     "yast2-deb12, yast2-network-deb12, yast2-country-deb12, augeas-lenses"
+  install_deb "$DEBS/yast2-ntp-client-deb12_${ver}_amd64.deb"
+}
+
+# rspec tests of the Debian code of the date and time modules, and the SUSE
+# tests (SUSE mode, see test_helper.rb of yast-ntp-client)
+step_time-test() {
+  sync_src yast-country
+  sync_src yast-ntp-client
+  # ntp_client_test.rb is left out: 3 of its SUSE examples parse a chrony fixture
+  # that the chrony lens of Debian's augeas-lenses 1.14 rejects (chrony is not
+  # used on Debian)
+  ( cd "$B/yast-ntp-client" && rspec --format documentation test/debian/*_test.rb       test/ntp_client_proposal_test.rb $(find test/cfa test/y2ntp_client -name '*_test.rb') )
+  ( cd "$B/yast-country" && rspec --format documentation timezone/test/*_test.rb )
+}
+
 # rspec tests of the Debian code: ifupdown and NetworkManager backends, and the
 # SUSE tests adapted to Debian (in the build tree, without installing)
 step_network-test() {
@@ -462,7 +509,7 @@ step_network-test() {
   # YaST tests are named *_test.rb (rspec only looks for *_spec.rb by default)
   ( cd "$B/yast-network" && rspec --format documentation test/y2network/ifupdown/*_test.rb test/y2network/backends/ifupdown_test.rb \
       test/y2network/network_manager/*_test.rb test/y2network/network_manager/connection_config_writers/*_test.rb \
-      test/y2network/none/config_writer_test.rb test/y2network/backend_test.rb test/dns_test.rb test/y2network/clients/dns_test.rb test/lan_address_include_test.rb )
+      test/y2network/none/config_writer_test.rb test/y2network/backend_test.rb test/dns_test.rb test/y2network/clients/dns_test.rb test/lan_address_include_test.rb       test/y2network/ntp_server_test.rb test/lan_test.rb )
 }
 
 step_smoke() {
