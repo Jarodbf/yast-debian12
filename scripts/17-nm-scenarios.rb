@@ -180,7 +180,14 @@ when "vlan"
   check(wait_for { sh("ip -br a show dm0.20").include?("10.79.0.1/24") }, "VLAN dm0.20 up")
   check(sh("ip -d link show dm0.20").include?("vlan protocol 802.1Q id 20"), "VLAN id 20 on dm0")
 when "wifi"
-  # profile only (never activated: no real network, fake key)
+  # profile only (never activated: no real network, fake key). A real Wi-Fi
+  # connection of the card is never reused: it would be overwritten, then
+  # deleted by cleanup (its key cannot be restored by the script).
+  existing = read_config.connections.by_name(WIFI)
+  if existing && existing.essid != "YaST-Test"
+    puts "SKIP  #{WIFI} already has a real Wi-Fi connection (#{existing.essid.inspect}): left untouched"
+    exit 0
+  end
   change do |cfg|
     wifi = cfg.connections.by_name(WIFI) || Y2Network::ConnectionConfig::Wireless.new.tap do |w|
       w.name = w.interface = WIFI

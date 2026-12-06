@@ -135,7 +135,7 @@ driver of the 6.12 kernel from bookworm-backports, VirtualBox USB 3.0 controller
 | "Hostnames" screen (`yast2 host`) | ✅ VM | adding, editing, deleting an `/etc/hosts` entry in the real ncurses screen; confirmation for system entries; like on SUSE, the file is rewritten (comments move to the top) |
 | `yast remote` (VNC remote desktop) | — | relies on SUSE tools (vncmanager); outside the network scope; **hidden** from the `yast` control center (`Hidden=true`) |
 | Installation on a fresh Debian 12 | ✅ PC | **fixed**: Ruby gems packaged as `.deb` (`apt install` is enough); NetworkManager backend detected on a Debian desktop |
-| Upgrade, removal, purge of the packages | ✅ VM | `~deb12+1` → `~deb12+2`, `apt remove` and `dpkg --purge` leave nothing behind (logs included), network untouched; checked by lintian |
+| Upgrade, removal, purge of the packages | ✅ VM | `~deb12+1` → `~deb12+2` → `~deb12+3`, `apt remove` and `dpkg --purge` leave nothing behind (logs included), network untouched; checked by lintian |
 | Translations of the interface | — | choice: English-only interface (SUSE's `yast2-trans-*` not ported) |
 | "Cannot find termcap" warning | — | ncurses message when `TERM` is not set (SSH without terminal); harmless |
 

@@ -18,7 +18,7 @@
 #   smoke           quick test without UI: Ruby -> YaST -> SCR -> .probe agent
 #   storage-compat  minimal stand-in for yast2-storage-ng   -> yast2-storage-compat-deb12
 #   network         yast2-network                           -> yast2-network-deb12
-#   network-test    rspec tests of the ifupdown and NetworkManager backends
+#   network-test    rspec tests of the Debian code (ifupdown, NetworkManager)
 #
 # Layout:
 #   /work/src/<repo>      git sources (patched, versioned)
@@ -35,7 +35,7 @@ STAGE=$B/stage
 DEBS=$WORK/debs
 LOGS=$WORK/logs
 BRANCH=SLE-15-SP6
-DEBREV="~deb12+2"            # Debian version suffix of our packages
+DEBREV="~deb12+3"            # Debian version suffix of our packages
 MAINT="YaST Debian 12 port <root@localhost>"
 JOBS=$(nproc)
 
@@ -450,7 +450,8 @@ step_network() {
   install_deb "$DEBS/yast2-network-deb12_${ver}_amd64.deb"
 }
 
-# rspec tests of the ifupdown and NetworkManager backends (in the build tree, without installing)
+# rspec tests of the Debian code: ifupdown and NetworkManager backends, and the
+# SUSE tests adapted to Debian (in the build tree, without installing)
 step_network-test() {
   sync_src yast-network
   # test_helper.rb forces LANG=en_US.UTF-8
@@ -460,7 +461,8 @@ step_network-test() {
   fi
   # YaST tests are named *_test.rb (rspec only looks for *_spec.rb by default)
   ( cd "$B/yast-network" && rspec --format documentation test/y2network/ifupdown/*_test.rb test/y2network/backends/ifupdown_test.rb \
-      test/y2network/network_manager/*_test.rb test/y2network/network_manager/connection_config_writers/*_test.rb )
+      test/y2network/network_manager/*_test.rb test/y2network/network_manager/connection_config_writers/*_test.rb \
+      test/y2network/none/config_writer_test.rb test/y2network/backend_test.rb test/dns_test.rb test/y2network/clients/dns_test.rb )
 }
 
 step_smoke() {

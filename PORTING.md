@@ -479,6 +479,45 @@ upgrade `~deb12+1` → `~deb12+2` (gems installed by `gem install` replaced by t
 installation again on a system without YaST. After each phase: network files, services and addresses
 identical, gateway and DNS reachable. PC upgraded to `~deb12+2`, profiles unchanged.
 
+### Full rebuild and new tests (2026-12-06)
+Packages rebuilt from scratch as `~deb12+3` (descriptions and changelogs in English).
+
+New unit tests (yast-network, `debian12` branch):
+- `test/y2network/network_manager/debian_profile_roundtrip_test.rb` (29 examples) and
+  `test/y2network/ifupdown/roundtrip_test.rb` (23 examples): every kind of connection is written
+  by YaST, read back and compared: each boot protocol, IPv4/IPv6 aliases, MAC, MTU, start modes
+  and priority, IPv4/IPv6 routes with gateway and metric, IPv6 default route, Wi-Fi (open, WPA-PSK,
+  WEP ASCII/hexadecimal/passphrase keys, PEAP, TTLS, TLS, ad-hoc and access point modes, channel
+  and band), bridge, VLAN, TUN, TAP, dummy. On ifupdown, a second write of what was read back must
+  change no file.
+- **Bug found and fixed**: a hexadecimal WEP key typed the YaST way (`01-23-45-67-89`) was written
+  as is into the NetworkManager profile, which NetworkManager rejects; the separators are now
+  removed (the ifupdown backend already did it).
+- SUSE tests adapted to the intended Debian behavior, each with a test of the Debian case:
+  list of backends (`ifupdown` added), `DNS.Write` through the system backend,
+  `yast dns edit` allowed with NetworkManager on Debian, the "network disabled" writer
+  (ifupdown on Debian, nothing applied). `build.sh network-test` runs them: 331 examples, 0 failures.
+
+Whole yast-network suite (2246 examples, run in one process like upstream):
+24 failures, all in the VNC module (`y2remote`), which needs the SUSE `Packages` module
+(yast2-packager, not ported; the module is hidden on Debian). `ntp_server_test.rb` cannot be loaded
+for the same reason (yast2-packager). Run file by file, a few more SUSE tests fail only because they
+rely on modules loaded by other test files (upstream test isolation, not a Debian difference).
+
+Real tests with `~deb12+3`, all OK:
+- VM: package lifecycle (upgrade `+2` → `+3`, remove, purge, install again), the 26 ifupdown
+  scenarios of `07-vm-scenarios.rb` (routes, VLAN, bridge, bond, LACP with failover, ethtool,
+  virtual interfaces, forwarding, IPv6 gateway, `/etc/hosts`, module options, IPv6 off/on, real
+  DHCP), DNS tests (plain, manual, resolvconf, systemd-resolved, host name), DHCP client options,
+  backend switch (two NetworkManager ↔ ifupdown round trips, then "disabled").
+- PC: upgrade `+2` → `+3` (profiles unchanged), the 15 NetworkManager scenarios of
+  `17-nm-scenarios.rb`, access link untouched throughout.
+
+Incident on the PC: the `wifi` scenario of `17-nm-scenarios.rb` reused the existing Wi-Fi connection
+of `wlo1` (written when the card had no profile yet): the real profile was overwritten with the test
+network, then deleted by `cleanup`. The scenario now leaves a card with a real Wi-Fi connection
+alone (SKIP).
+
 ### YaST libraries (autotools)
 `y2tool get-lib` returns `lib` on Debian: the YaST libraries go to `/usr/lib`
 (and `/usr/lib/YaST2/plugin`), not to the multiarch directory.

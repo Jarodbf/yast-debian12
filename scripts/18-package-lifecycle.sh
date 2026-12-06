@@ -56,8 +56,10 @@ case "$1" in
     apt-get install -y -q "$DEBS"/*.deb > "$STATE/upgrade.log" 2>&1
     check "apt install of the new packages" grep -q "^Setting up yast2-network-deb12" "$STATE/upgrade.log"
     check "no apt error" bash -c "! grep -qE '^(E:|dpkg: error)' $STATE/upgrade.log"
-    check "all versions are ~deb12+2" bash -c \
-      "dpkg-query -W -f '\${Version}\n' \$(dpkg-query -W -f '\${Package}\n' '*-deb12' | grep -v devtools) | grep -v '~deb12+2' | grep -q . && exit 1 || exit 0"
+    # revision of the new packages, taken from their file names (e.g. ~deb12+3)
+    rev=$(ls "$DEBS"/yast2-network-deb12_*.deb | sed -E 's/.*(~deb12\+[0-9]+)_.*/\1/')
+    check "all versions are $rev" bash -c \
+      "dpkg-query -W -f '\${Version}\n' \$(dpkg-query -W -f '\${Package}\n' '*-deb12' | grep -v devtools) | grep -vF '$rev' | grep -q . && exit 1 || exit 0"
     check "gems provided by the packages" bash -c "! gem list -i cheetah && ruby -e 'require \"cheetah\"; require \"cfa/base_model\"'"
     check "yast lan list works" yast_works
     check_network
