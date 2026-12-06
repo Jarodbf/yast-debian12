@@ -14,6 +14,48 @@ firewall zones with firewalld, cable-connection start mode with ifplugd…). See
 
 The interface is in English only.
 
+## What is ported
+
+Only the **network module** is ported, with both Debian backends. The rest of YaST is not.
+
+✅ ported and tested on Debian 12 · ➖ partly (only what the network module needs) ·
+❌ not ported
+
+### YaST components
+
+| Component | Status | Notes |
+|---|---|---|
+| Network module (`yast2 lan`): cards, addresses, Wi-Fi, bond, bridge, VLAN… | ✅ | screens and command line (`yast lan …`) |
+| ifupdown backend (`/etc/network/interfaces`) | ✅ | default of a Debian server install |
+| NetworkManager backend (profiles in `/etc/NetworkManager`) | ✅ | default of a Debian desktop install; fully editable (read-only on SUSE) |
+| Switching between ifupdown and NetworkManager | ✅ | from the Global Options tab |
+| DNS and host name (`yast dns`) | ✅ | plain `resolv.conf`, resolvconf, systemd-resolved, NetworkManager global DNS |
+| Routing (`yast routing`) | ✅ | default gateways, static routes, IP forwarding |
+| Host names (`yast2 host`, `/etc/hosts`) | ✅ | |
+| Firewall zone of an interface | ✅ | with firewalld (installed by YaST when needed) |
+| YaST engine, YaST library, `yast` control center | ➖ | built and packaged; tested only through the network module |
+| Text interface (ncurses) | ✅ | |
+| Graphical interface (Qt) | ❌ | not built: text mode only |
+| Package management | ➖ | apt replaces SUSE's libzypp, only to install the packages the network features need |
+| Storage | ➖ | small stand-in for SUSE's storage library (`yast2-storage-compat`), only what the network module needs |
+| wicked backend (SUSE) | ❌ | does not exist on Debian, replaced by ifupdown |
+| Remote desktop (`yast remote`, VNC) | ❌ | relies on SUSE tools; hidden from the control center |
+| AutoYaST profiles, network proposal of the SUSE installer | ❌ | SUSE installation only |
+| s390 network types (qeth, ctc, lcs…) | ❌ | IBM mainframes only |
+| Translations | ❌ | English only |
+| Every other YaST module (software, partitioner, users, services, firewall, bootloader, printer, time zone, language…) | ❌ | not ported yet |
+
+### Network features without a Debian equivalent
+
+Every feature of the SUSE network module works on Debian ([FEATURES.md](FEATURES.md) has the full
+list), except these few:
+
+| Feature | Behavior on Debian |
+|---|---|
+| Start mode "never" | same as "manually": no `auto` line, `ifup` by hand still works |
+| Start mode "on NFSroot" | written as "at boot" |
+| iBFT address | Debian's open-iscsi configures this interface in the initramfs |
+
 ## Installation
 
 The project is shipped as `.deb` files, attached to each
