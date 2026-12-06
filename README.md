@@ -98,6 +98,9 @@ NetworkManager scenarios, package upgrade and removal…).
 
 ## Licenses
 
+This repository (build script, test scripts, documentation) is licensed under the GPL 2.0 only,
+like the YaST network module: see [LICENSE](LICENSE).
+
 YaST is licensed under the GPL 2.0, libyui under the LGPL 2.1 or 3.0, and the bundled gems under
 the MIT license (cheetah, abstract_method) or the LGPL 3.0 (cfa). Each package has its
 `/usr/share/doc/<package>/copyright` file.
