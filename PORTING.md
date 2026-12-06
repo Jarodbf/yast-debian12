@@ -444,6 +444,9 @@ Premier usage réel (2026-12-06) : connexion du PC au Wi-Fi depuis l'écran `yas
   - l'identifiant client est envoyé en type 0 (`00:` + texte) ; les options étant globales, le
     Wi-Fi du PC les a reçues aussi le temps du test (nouvelle adresse, plus de route par défaut),
     puis a retrouvé son adresse.
+- Redémarrage du PC : profils (empreintes), connexions actives, adresses, routes (dm0 avec ses trois
+  routes, passerelle filaire, Wi-Fi) identiques avant et après ; Wi-Fi reconnecté seul, `yast routing
+  list` relit les routes.
 
 Vérifications : PC (accès SSH par un adaptateur USB jamais modifié, empreinte du profil identique du
 début à la fin), `scripts/17-nm-scenarios.rb` : `noop`, `dummy`, `dummy-edit`, `dummy-manual`,

@@ -155,6 +155,7 @@ DNS et routage en lecture seule). Sur Debian, YaST lit et écrit les profils Net
 | DNS (serveurs, domaines de recherche) | ✅ PC | DNS global de NetworkManager : `/etc/NetworkManager/conf.d/50-yast-dns.conf`, retiré quand la liste est vidée ou au retour à ifupdown |
 | Routage (route par défaut, routes statiques, transfert IPv4/IPv6) | ✅ PC | `gateway` et `routeN=` dans le profil de la connexion, appliqués au noyau : route avec passerelle et métrique, route sans interface (rattachée à la carte du réseau de sa passerelle), route sur le lien, suppression ; passerelle par défaut remise sur la carte filaire ; transfert par sysctl comme avec ifupdown |
 | Options du client DHCP | ✅ PC | `dhcp-client-id`, `dhcp-send-hostname`, `dhcp-hostname`, `never-default` dans **tous** les profils DHCP (options globales, comme sur SUSE) ; vérifié avec un serveur dnsmasq sur une paire veth : identifiant et nom reçus, pas de route par défaut malgré l'option routeur ; retour aux valeurs par défaut propre |
+| Tenue au redémarrage | ✅ PC | profils, adresses, routes et Wi-Fi identiques après redémarrage du PC |
 | Profils en mémoire (`/run`) | ✅ tests | profil modifié par YaST déplacé vers `/etc` ; profils générés par NetworkManager (`nm-generated`) ignorés |
 
 ## 11. Hors périmètre
