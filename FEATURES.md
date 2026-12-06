@@ -1,18 +1,26 @@
-# yast2 lan on Debian 12 — feature inventory
+# YaST on Debian 12 — feature inventory
 
-Goal: every network feature of SUSE's YaST (SLE 15 SP6) available on Debian 12, with no special
-setup. Inventory made on 2026-12-04 from the yast-network code (65 widgets, 11 interface types,
-5 command line clients) and checked on the Debian 12 VM.
+Goal: every feature of the ported YaST modules (SUSE SLE 15 SP6) available on Debian 12, with no
+special setup, using what Debian uses by default. One part per module:
+
+- [Network module](#network-module-yast2-lan) (`yast2 lan`, `yast dns`, `yast routing`, `yast2 host`)
+- [Date and time modules](#date-and-time-modules-yast2-timezone-yast2-ntp-client) (`yast2 timezone`, `yast2 ntp-client`)
 
 Legend:
 - ✅ **VM**: works, checked for real on the VM (configuration applied, and reboot when stated)
-- ✅ **PC**: works, checked for real on the physical PC (NetworkManager)
+- ✅ **PC**: works, checked for real on the physical PC
 - ✅ **tests**: works according to the rspec tests, not checked for real yet
+- ✅ **install test**: checked on a fresh Debian 12 by `scripts/21-install-test.sh` (GitHub Actions)
 - ⚠️: partial, or code present but never tested on Debian
-- ❌: missing, or wrong behavior on Debian — to fix
+- ❌: missing, not ported, or wrong behavior on Debian — to fix
 - —: not applicable on Debian / on a PC
 
-## 1. Overview
+## Network module (`yast2 lan`)
+
+Inventory made on 2026-12-04 from the yast-network code (65 widgets, 11 interface types, 5 command
+line clients), checked on the Debian 12 VM (ifupdown) and on the physical PC (NetworkManager).
+
+### 1. Overview
 
 | Feature | Status | Notes |
 |---|---|---|
@@ -29,7 +37,7 @@ Legend:
 | InfiniBand type (IPoIB) | ✅ tests | address and IPoIB mode written; no InfiniBand hardware to test for real |
 | s390 types (qeth, ctc, lcs, hsi, ficon) | — | IBM mainframes only |
 
-## 2. General tab
+### 2. General tab
 
 | Feature | Status | Notes |
 |---|---|---|
@@ -44,7 +52,7 @@ Legend:
 | Interface name / udev renaming (MAC or bus) | ✅ VM | MAC rule in `70-persistent-net.rules`, stanza renamed; new name active and addressed after reboot, then back to the original name |
 | IPoIB mode (connected / datagram) | ✅ tests | **fixed**: `pre-up echo <mode> > /sys/class/net/$IFACE/mode` (no ifupdown option); default mode = no line |
 
-## 3. Address tab
+### 3. Address tab
 
 | Feature | Status | Notes |
 |---|---|---|
@@ -59,7 +67,7 @@ Legend:
 | Remote address (point to point) | ✅ tests | `pointopoint` written; no point to point link in the VM |
 | VLAN ID and parent card | ✅ VM | |
 
-## 4. Hardware tab
+### 4. Hardware tab
 
 | Feature | Status | Notes |
 |---|---|---|
@@ -67,7 +75,7 @@ Legend:
 | ethtool options | ✅ VM | **fixed**: `pre-up /usr/sbin/ethtool …` lines (SUSE forms `-K iface …` and `speed … duplex …`, separated by `;`), applied and **kept across reboots**; `ethtool` package installed automatically |
 | "Blink" button | ✅ VM | `ethtool -p` (dependency of the yast2-network package) |
 
-## 5. Bond and Bridge tabs
+### 5. Bond and Bridge tabs
 
 | Feature | Status | Notes |
 |---|---|---|
@@ -77,7 +85,7 @@ Legend:
 | Adding / removing a bond port, `bond-master` | ✅ VM | **fixed**: added to / removed from the ports (`bond-slaves none` case); a virtual port (dummy, VLAN…) gets `bond-master` and `auto` instead of being in `bond-slaves` (ifenslave cannot enslave a port that does not exist yet); adding, reboot, removal checked on a test bond with a dummy port |
 | Bridge ports, STP, forward delay | ✅ VM | `bridge-utils` installed automatically |
 
-## 6. Hostname / DNS tab
+### 6. Hostname / DNS tab
 
 | Feature | Status | Notes |
 |---|---|---|
@@ -86,7 +94,7 @@ Legend:
 | "Modify DNS configuration": Only Manually / Use Default Policy / Use Custom Policy | ✅ VM | **fixed**: "Only Manually" touches nothing; "default" writes according to what manages `/etc/resolv.conf` (plain file, resolvconf, systemd-resolved); "custom" forces one of these 3 methods; the choice is kept in `/etc/YaST2/debian-network.conf` |
 | DNS servers and search domains | ✅ VM | tested with a plain `/etc/resolv.conf`, with resolvconf (`dns-nameservers`) and with systemd-resolved (`resolvectl`) |
 
-## 7. Wi-Fi
+### 7. Wi-Fi
 
 | Feature | Status | Notes |
 |---|---|---|
@@ -103,7 +111,7 @@ Wi-Fi card in the VM since 2026-12-05: Realtek RTL8188EUS USB dongle (`wlxd03745
 driver of the 6.12 kernel from bookworm-backports, VirtualBox USB 3.0 controller; detected by YaST
 (`.probe.netcard`), 4 access points seen by `iw` and `iwlist` (Scan button).
 
-## 8. Routing tab
+### 8. Routing tab
 
 | Feature | Status | Notes |
 |---|---|---|
@@ -112,7 +120,7 @@ driver of the 6.12 kernel from bookworm-backports, VirtualBox USB 3.0 controller
 | Routing table: add, delete, options | ✅ VM | `up ip route add …` |
 | IPv4 / IPv6 forwarding | ✅ VM | sysctl applied and removed |
 
-## 9. Global options
+### 9. Global options
 
 | Feature | Status | Notes |
 |---|---|---|
@@ -120,7 +128,7 @@ driver of the 6.12 kernel from bookworm-backports, VirtualBox USB 3.0 controller
 | Enable / disable IPv6 | ✅ VM | **fixed**: sysctl; the SUSE-only KDE setting is no longer written |
 | DHCP client options: client identifier, host name to send, default route through DHCP | ✅ VM | **fixed**: `send dhcp-client-identifier` / `send host-name` in `/etc/dhcp/dhclient.conf` (edited in place), default route refused by the hook `/etc/dhcp/dhclient-enter-hooks.d/yast-no-default-route`; checked by capturing the DHCP requests; no `/etc/sysconfig/network` file anymore |
 
-## 10. Command line and packages
+### 10. Command line and packages
 
 | Command | Status | Notes |
 |---|---|---|
@@ -139,7 +147,7 @@ driver of the 6.12 kernel from bookworm-backports, VirtualBox USB 3.0 controller
 | Translations of the interface | — | choice: English-only interface (SUSE's `yast2-trans-*` not ported) |
 | "Cannot find termcap" warning | — | ncurses message when `TERM` is not set (SSH without terminal); harmless |
 
-## 11. Out of scope
+### 11. Out of scope
 
 | Feature | Status |
 |---|---|
@@ -147,7 +155,7 @@ driver of the 6.12 kernel from bookworm-backports, VirtualBox USB 3.0 controller
 | Network proposal of the SUSE installer | — |
 | `remote` client (VNC) | — |
 
-## 12. NetworkManager backend
+### 12. NetworkManager backend
 
 On SUSE, YaST changes almost nothing when NetworkManager manages the network (overview greyed out,
 DNS and routing read-only). On Debian, YaST reads and writes the NetworkManager profiles
@@ -167,6 +175,30 @@ DNS and routing read-only). On Debian, YaST reads and writes the NetworkManager 
 | DHCP client options | ✅ PC | `dhcp-client-id`, `dhcp-send-hostname`, `dhcp-hostname`, `never-default` in **every** DHCP profile (global options, like on SUSE); checked with a dnsmasq server on a veth pair: identifier and name received, no default route despite the router option; clean return to the defaults |
 | Kept across reboots | ✅ PC | profiles, addresses, routes and Wi-Fi identical after a reboot of the PC |
 | In-memory profiles (`/run`) | ✅ tests | profile edited by YaST moved to `/etc`; profiles generated by NetworkManager (`nm-generated`) ignored |
+
+## Date and time modules (`yast2 timezone`, `yast2 ntp-client`)
+
+Ported on 2026-12-06. On Debian, YaST uses systemd-timesyncd and timedatectl instead of SUSE's
+chrony, netconfig and `/etc/sysconfig/clock` (see the README for the side-by-side table). Checked on
+the VM with `scripts/19-time-scenarios.rb` (53 checks) and on a fresh Debian 12 by
+`scripts/21-install-test.sh`.
+
+| Feature | Status | Notes |
+|---|---|---|
+| Time zone change (`yast2 timezone`) | ✅ VM | `timedatectl set-timezone`; `/etc/localtime` link, local time, read back, back to the old zone |
+| Hardware clock in UTC or local time | ✅ VM | `timedatectl set-local-rtc`; `/etc/adjtime` and read back, both ways |
+| Date and time set by hand | ✅ VM | system and hardware clocks set, synchronization stopped first, then synchronized again |
+| NTP servers | ✅ VM | drop-in `/etc/systemd/timesyncd.conf.d/50-yast.conf`; used by timesyncd (`timedatectl show-timesync`), clock synchronized, read back |
+| No server in the list | ✅ VM | drop-in removed: Debian's `debian.pool.ntp.org` are used |
+| "Dynamic" / "Static" configuration source | ✅ VM | Static writes an empty `NTP=` first (servers from DHCP dropped); read back |
+| Start "Now and on boot" / "Only manually" | ✅ VM | timesyncd enabled and running / disabled and stopped, `timedatectl` NTP on / off |
+| Server test | ✅ VM | real pool answers; unreachable address and unknown name refused in less than 30 s |
+| Synchronize once | ✅ VM | clock one hour wrong, set right within 1 s |
+| systemd-timesyncd missing | ✅ install test | YaST offers to install it and installs it with apt |
+| chrony installed | ✅ tests | YaST says so and stops (never replaces a time service you chose) |
+| Synchronization without daemon (timer), `iburst` / `offline`, SLP discovery | — | not offered: no equivalent with timesyncd / SUSE only |
+| `yast ntp-client` command line | — | none on SUSE either; `timedatectl` |
+| Language, keyboard (rest of yast2-country) | ❌ | not ported |
 
 ## Work done, in order
 

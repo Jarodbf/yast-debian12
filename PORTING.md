@@ -11,6 +11,8 @@ Upstream reference: branch `SLE-15-SP6` (see `src/MANIFEST.txt` for the exact co
 | yast-ruby-bindings   | 4.6.2            | 59de3b7 |
 | yast-yast2           | 4.6.9            | 8cf46b1 |
 | yast-network         | 4.6.11           | f8d210e |
+| yast-country         | 4.6.7            | 8c09621 |
+| yast-ntp-client      | 4.6.0            | 185c931 |
 
 ## Step 1 — survey (Debian 12.15, x86_64)
 

@@ -1,26 +1,27 @@
-# YaST network configuration for Debian 12
+# YaST for Debian 12
 
-A port of SUSE's YaST network module (`yast2 lan`, SLE 15 SP6 branch) to Debian 12 "bookworm",
-in text mode (ncurses) and on the command line. It configures the network the Debian way:
+A port of [YaST](https://yast.opensuse.org/), the system administration tool of SUSE and openSUSE
+(SLE 15 SP6 branch), to Debian 12 "bookworm": in text mode (ncurses) and on the command line,
+shipped as `.deb` packages.
 
-- **ifupdown** (`/etc/network/interfaces`, the default of a Debian server install), or
-- **NetworkManager** (the default of a Debian desktop install): YaST reads and writes the
-  NetworkManager profiles. Unlike on SUSE, everything stays editable in this mode.
+The rule of the port: YaST adapts to what a Debian 12 system already uses by default. It does not
+bring SUSE's tools along (no wicked, chrony, netconfig, `/etc/sysconfig`…), so a machine configured
+with YaST stays a plain Debian machine, which you can keep managing with the usual Debian tools.
 
-Every feature of the SUSE module has been checked on a Debian 12 virtual machine and on a physical
-PC (Ethernet, bond with LACP, bridge, VLAN, Wi-Fi, dummy, TUN/TAP, DNS, routing, DHCP options,
-firewall zones with firewalld, cable-connection start mode with ifplugd…). See
-[FEATURES.md](FEATURES.md) for the full list and [PORTING.md](PORTING.md) for how it was ported.
+| Ported module | Commands | On Debian, it configures |
+|---|---|---|
+| Network settings, DNS, routing, host names | `yast2 lan`, `yast dns`, `yast routing`, `yast2 host` | **ifupdown** (`/etc/network/interfaces`, default of a server install) or **NetworkManager** (default of a desktop install, fully editable, unlike on SUSE) |
+| Date and time | `yast2 timezone` | time zone and hardware clock with **timedatectl** |
+| NTP configuration | `yast2 ntp-client` | **systemd-timesyncd**, Debian's default time service |
 
-The **date and time** modules are ported too: `yast2 timezone` (time zone, hardware clock) and
-`yast2 ntp-client` (time synchronization). They use what Debian ships by default,
-**systemd-timesyncd** and **timedatectl**, not SUSE's chrony and `/etc/sysconfig/clock`.
-
-The interface is in English only.
+Every module is checked on a Debian 12 virtual machine and on a physical PC.
+[FEATURES.md](FEATURES.md) lists the features of each module and how they were checked;
+[PORTING.md](PORTING.md) explains how YaST was ported and what differs from SUSE.
+The other YaST modules are not ported yet (see below). The interface is in English only.
 
 ## What is ported
 
-The **network** and **date and time** modules are ported so far. The other YaST modules are not.
+The **network** and **date and time** modules are ported so far, with the YaST foundation they need.
 
 ✅ ported and tested on Debian 12 · ❌ not ported · — SUSE only, no point on Debian
 
@@ -59,10 +60,29 @@ The **network** and **date and time** modules are ported so far. The other YaST 
 | Installation | SUSE installer, AutoYaST | yast2-installation, autoyast2 | — SUSE only |
 
 <details>
+<summary><b>YaST foundation</b>: what is ported in detail</summary>
+
+✅ ported and tested on Debian 12 · ➖ partly (only what the ported modules need) · ❌ not ported
+
+| Component | Status | Notes |
+|---|---|---|
+| YaST engine, YaST library, `yast` control center | ➖ | built and packaged; tested through the ported modules |
+| Text interface (ncurses) | ✅ | |
+| Graphical interface (Qt) | ❌ | not built: text mode only |
+| Package management | ➖ | apt replaces SUSE's libzypp, to install the packages a module needs (firewalld, ifplugd, systemd-timesyncd…) |
+| Storage | ➖ | small stand-in for SUSE's storage library (`yast2-storage-compat`), only what the network module needs |
+| Translations | ❌ | English only |
+
+</details>
+
+<details>
 <summary><b>Network module</b>: what is ported in detail</summary>
 
-✅ ported and tested on Debian 12 · ➖ partly (only what the network module needs) ·
-❌ not ported
+✅ ported and tested on Debian 12 · ❌ not ported
+
+Every feature was checked on a Debian 12 virtual machine and on a physical PC (Ethernet, bond with
+LACP, bridge, VLAN, Wi-Fi, dummy, TUN/TAP, DNS, routing, DHCP options, firewall zones with firewalld,
+cable-connection start mode with ifplugd…).
 
 | Component | Status | Notes |
 |---|---|---|
@@ -74,16 +94,10 @@ The **network** and **date and time** modules are ported so far. The other YaST 
 | Routing (`yast routing`) | ✅ | default gateways, static routes, IP forwarding |
 | Host names (`yast2 host`, `/etc/hosts`) | ✅ | |
 | Firewall zone of an interface | ✅ | with firewalld (installed by YaST when needed) |
-| YaST engine, YaST library, `yast` control center | ➖ | built and packaged; tested only through the network module |
-| Text interface (ncurses) | ✅ | |
-| Graphical interface (Qt) | ❌ | not built: text mode only |
-| Package management | ➖ | apt replaces SUSE's libzypp, only to install the packages the network features need |
-| Storage | ➖ | small stand-in for SUSE's storage library (`yast2-storage-compat`), only what the network module needs |
 | wicked backend (SUSE) | ❌ | does not exist on Debian, replaced by ifupdown |
 | Remote desktop (`yast remote`, VNC) | ❌ | relies on SUSE tools; hidden from the control center |
 | AutoYaST profiles, network proposal of the SUSE installer | ❌ | SUSE installation only |
 | s390 network types (qeth, ctc, lcs…) | ❌ | IBM mainframes only |
-| Translations | ❌ | English only |
 
 Every feature of the SUSE network module works on Debian ([FEATURES.md](FEATURES.md) has the full
 list), except these few, which have no Debian equivalent:
@@ -186,17 +200,21 @@ to use then.
 Run as root:
 
 ```sh
-yast2 lan            # network settings, text interface
-yast                 # control center (lists the available modules)
-yast lan list        # command line: list the interfaces
-yast lan help        # command line: all the commands
-yast dns list        # DNS settings
-yast routing list    # routes
-yast2 timezone       # time zone, hardware clock, date and time
-yast2 ntp-client     # time synchronization (systemd-timesyncd)
+yast                 # control center: lists the available modules
+yast2 <module>       # a module in the text interface, e.g. yast2 lan
+yast <module> help   # the command line of a module, e.g. yast lan help
 ```
 
-YaST detects which tool manages the network (ifupdown or NetworkManager). To switch from one to
+| Module | Screen | Command line |
+|---|---|---|
+| Network settings | `yast2 lan` | `yast lan list`, `yast lan help` |
+| DNS, host name | `yast2 dns` | `yast dns list` |
+| Routing | `yast2 routing` | `yast routing list` |
+| Host names (`/etc/hosts`) | `yast2 host` | `yast host list` |
+| Date and time | `yast2 timezone` | `yast timezone summary` |
+| NTP configuration | `yast2 ntp-client` | none: use `timedatectl` |
+
+Network: YaST detects which tool manages the network (ifupdown or NetworkManager). To switch from one to
 the other, use **Global Options → Network Setup Method** in `yast2 lan`.
 
 ## Upgrade and removal
@@ -204,7 +222,7 @@ the other, use **Global Options → Network Setup Method** in `yast2 lan`.
 Install the new `.deb` files the same way: apt upgrades the installed packages. To remove YaST:
 
 ```sh
-sudo apt remove '*-deb12'     # the network configuration is left untouched
+sudo apt remove '*-deb12'     # the system configuration (network, time…) is left untouched
 sudo apt purge '*-deb12'      # also removes the YaST logs (/var/log/YaST2)
 ```
 
@@ -217,7 +235,8 @@ first (into `src/`, at the commits the published packages were built from):
 bash scripts/00-fetch-sources.sh
 docker run -dit --name yast-deb12 --privileged -v "$PWD:/work" debian:12
 docker exec yast-deb12 bash /work/build.sh deps libyui libyui-ncurses devtools core \
-  ycp-ui-bindings ruby-bindings hardware-detection gems yast2 storage-compat network \n  country ntp-client
+  ycp-ui-bindings ruby-bindings hardware-detection gems yast2 storage-compat network \
+  country ntp-client
 ```
 
 The YaST sources are in `src/`, one Git repository per component. The components changed for
@@ -230,10 +249,10 @@ Debian come from the `debian12` branch of their forks
 [yast-ntp-client](https://github.com/Jarodbf/yast-ntp-client/tree/debian12)); the other ones
 are used unchanged from the upstream `SLE-15-SP6` branch.
 `build.sh` builds them with the `/usr` prefix and writes the packages to `debs/`; run it without
-arguments to see every step. The tests of the network module run with:
+arguments to see every step. The tests run with:
 
 ```sh
-docker exec yast-deb12 bash /work/build.sh network-test
+docker exec yast-deb12 bash /work/build.sh network-test  # network module
 docker exec yast-deb12 bash /work/build.sh time-test     # date and time modules
 ```
 
@@ -241,13 +260,14 @@ docker exec yast-deb12 bash /work/build.sh time-test     # date and time modules
 GitHub Actions runs the same steps on each push; on a `deb12-N` tag it also attests the packages
 and prepares a draft release.
 
-`scripts/` holds the checks run on the test machines (backend switch, Wi-Fi, DNS, DHCP,
-NetworkManager scenarios, date and time scenarios, package upgrade and removal…).
+`scripts/` holds the checks run on the test machines (network: backend switch, Wi-Fi, DNS, DHCP,
+NetworkManager scenarios…; date and time scenarios; package upgrade and removal; installation
+test; rebuild of a release).
 
 ## Licenses
 
 This repository (build script, test scripts, documentation) is licensed under the GPL 2.0 only,
-like the YaST network module: see [LICENSE](LICENSE).
+like YaST: see [LICENSE](LICENSE).
 
 YaST is licensed under the GPL 2.0, libyui under the LGPL 2.1 or 3.0, and the bundled gems under
 the MIT license (cheetah, abstract_method) or the LGPL 3.0 (cfa). Each package has its
