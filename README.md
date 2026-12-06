@@ -16,12 +16,49 @@ The interface is in English only.
 
 ## What is ported
 
-Only the **network module** is ported, with both Debian backends. The rest of YaST is not.
+Only the **network module** is ported so far. The other YaST modules are not.
+
+✅ ported and tested on Debian 12 · ❌ not ported · — SUSE only, no point on Debian
+
+| Group | YaST module | SUSE package | Status |
+|---|---|---|---|
+| Network | Network Settings (`yast2 lan`), DNS, routing | yast2-network | ✅ ifupdown and NetworkManager |
+| Network | Hostnames (`/etc/hosts`) | yast2-network | ✅ |
+| Network | Remote Administration (VNC) | yast2-network | ❌ hidden: relies on SUSE tools |
+| Network | Proxy | yast2-proxy | ❌ |
+| Network | NTP Configuration | yast2-ntp-client | ❌ |
+| Network | NFS client / NFS server | yast2-nfs-client, yast2-nfs-server | ❌ |
+| Network | Samba / Windows domain | yast2-samba-client, yast2-samba-server | ❌ |
+| Network | iSCSI initiator / target | yast2-iscsi-client, yast2-iscsi-lio-server | ❌ |
+| Network | DHCP / DNS / FTP / TFTP / mail servers | yast2-dhcp-server, yast2-dns-server, yast2-ftp-server, yast2-tftp-server, yast2-mail | ❌ |
+| Network | LDAP / Kerberos client (authentication) | yast2-auth-client | ❌ |
+| Software | Software management, repositories | yast2-packager | — apt and its own tools |
+| Software | Online update, add-on products, registration | yast2-online-update, yast2-add-on, yast2-registration | — SUSE only |
+| System | Boot loader (GRUB 2) | yast2-bootloader | ❌ |
+| System | Partitioner | yast2-storage-ng | ❌ |
+| System | Services Manager (systemd) | yast2-services-manager | ❌ |
+| System | Date and time | yast2-country | ❌ |
+| System | Language, keyboard | yast2-country | ❌ |
+| System | Kernel settings | yast2-tune | ❌ |
+| System | Kernel dump | yast2-kdump | ❌ |
+| System | Snapshots (Snapper) | yast2-snapper | ❌ |
+| System | `/etc/sysconfig` editor | yast2-sysconfig | — no `/etc/sysconfig` on Debian |
+| Hardware | Printer | yast2-printer | ❌ |
+| Hardware | Sound | yast2-sound | ❌ |
+| Hardware | Hardware information | yast2-hardware-detection | ❌ (the detection library is ported, for the network cards) |
+| Security and users | User and group management | yast2-users | ❌ |
+| Security and users | Firewall | yast2-firewall | ❌ (the firewall zone of an interface is set from the network module) |
+| Security and users | Security center | yast2-security | ❌ |
+| Security and users | AppArmor | yast2-apparmor | ❌ |
+| Security and users | sudo | yast2-sudo | ❌ |
+| Virtualization | Hypervisor and tools | yast2-vm | ❌ |
+| Installation | SUSE installer, AutoYaST | yast2-installation, autoyast2 | — SUSE only |
+
+<details>
+<summary><b>Network module</b>: what is ported in detail</summary>
 
 ✅ ported and tested on Debian 12 · ➖ partly (only what the network module needs) ·
 ❌ not ported
-
-### YaST components
 
 | Component | Status | Notes |
 |---|---|---|
@@ -43,18 +80,17 @@ Only the **network module** is ported, with both Debian backends. The rest of Ya
 | AutoYaST profiles, network proposal of the SUSE installer | ❌ | SUSE installation only |
 | s390 network types (qeth, ctc, lcs…) | ❌ | IBM mainframes only |
 | Translations | ❌ | English only |
-| Every other YaST module (software, partitioner, users, services, firewall, bootloader, printer, time zone, language…) | ❌ | not ported yet |
-
-### Network features without a Debian equivalent
 
 Every feature of the SUSE network module works on Debian ([FEATURES.md](FEATURES.md) has the full
-list), except these few:
+list), except these few, which have no Debian equivalent:
 
 | Feature | Behavior on Debian |
 |---|---|
 | Start mode "never" | same as "manually": no `auto` line, `ifup` by hand still works |
 | Start mode "on NFSroot" | written as "at boot" |
 | iBFT address | Debian's open-iscsi configures this interface in the initramfs |
+
+</details>
 
 ## Installation
 
