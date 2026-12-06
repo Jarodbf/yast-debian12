@@ -518,6 +518,18 @@ of `wlo1` (written when the card had no profile yet): the real profile was overw
 network, then deleted by `cleanup`. The scenario now leaves a card with a real Wi-Fi connection
 alone (SKIP).
 
+### Default gateway of another interface removed (2026-12-06, `~deb12+4`)
+Found when the Wi-Fi of the PC was set up again with `yast2 lan` (DHCP): the access link
+(`Wired connection 1`, static, `address1=192.168.1.148/24,192.168.1.1`) lost its gateway, and the
+default route moved to `wlo1`. Cause: when an interface is set to DHCP, `AddressDialog`
+(`include/network/lan/address.rb`) offers to remove "the static default route" and, if accepted,
+removes every default route. On SUSE the static gateway is global (`/etc/sysconfig/network/routes`);
+on Debian it belongs to the profile (NetworkManager) or stanza (ifupdown) of another interface.
+Fix: on Debian, only default routes without interface or on the edited interface are proposed and
+removed; no question when there is none. SUSE behaviour unchanged. New test
+`test/lan_address_include_test.rb` (5 examples), added to `network-test` (336 examples, 0 failures).
+Packages `~deb12+4`: VM upgrade `+3` → `+4` all PASS (network unchanged), PC upgrade (profiles unchanged).
+
 ### YaST libraries (autotools)
 `y2tool get-lib` returns `lib` on Debian: the YaST libraries go to `/usr/lib`
 (and `/usr/lib/YaST2/plugin`), not to the multiarch directory.

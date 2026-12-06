@@ -35,7 +35,7 @@ STAGE=$B/stage
 DEBS=$WORK/debs
 LOGS=$WORK/logs
 BRANCH=SLE-15-SP6
-DEBREV="~deb12+3"            # Debian version suffix of our packages
+DEBREV="~deb12+4"            # Debian version suffix of our packages
 MAINT="YaST Debian 12 port <root@localhost>"
 JOBS=$(nproc)
 
@@ -462,7 +462,7 @@ step_network-test() {
   # YaST tests are named *_test.rb (rspec only looks for *_spec.rb by default)
   ( cd "$B/yast-network" && rspec --format documentation test/y2network/ifupdown/*_test.rb test/y2network/backends/ifupdown_test.rb \
       test/y2network/network_manager/*_test.rb test/y2network/network_manager/connection_config_writers/*_test.rb \
-      test/y2network/none/config_writer_test.rb test/y2network/backend_test.rb test/dns_test.rb test/y2network/clients/dns_test.rb )
+      test/y2network/none/config_writer_test.rb test/y2network/backend_test.rb test/dns_test.rb test/y2network/clients/dns_test.rb test/lan_address_include_test.rb )
 }
 
 step_smoke() {
