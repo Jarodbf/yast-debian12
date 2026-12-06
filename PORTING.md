@@ -435,6 +435,15 @@ Premier usage réel (2026-12-06) : connexion du PC au Wi-Fi depuis l'écran `yas
 - Comportement de SUSE conservé : en passant une carte en DHCP, YaST propose de supprimer la route
   par défaut statique (« A static default route is defined… »). Accepté, il retire la passerelle
   du profil filaire ; la route par défaut vient alors du DHCP du Wi-Fi.
+- Routes statiques et options DHCP vérifiées sur le PC (scénarios `routes`, `unroutes`, `dhcp`,
+  `undhcp` de `scripts/17-nm-scenarios.rb`, tous OK, aucune correction de YaST nécessaire) :
+  - les routes sont numérotées dans l'ordre : routes de la carte, puis routes sans interface
+    rattachées par leur passerelle ;
+  - NetworkManager ignore les paires veth (règle udev `85-nm-unmanaged.rules`) sauf si elles
+    s'appellent `eth[0-9]*` : le test DHCP utilise `eth9` ;
+  - l'identifiant client est envoyé en type 0 (`00:` + texte) ; les options étant globales, le
+    Wi-Fi du PC les a reçues aussi le temps du test (nouvelle adresse, plus de route par défaut),
+    puis a retrouvé son adresse.
 
 Vérifications : PC (accès SSH par un adaptateur USB jamais modifié, empreinte du profil identique du
 début à la fin), `scripts/17-nm-scenarios.rb` : `noop`, `dummy`, `dummy-edit`, `dummy-manual`,

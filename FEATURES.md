@@ -153,8 +153,8 @@ DNS et routage en lecture seule). Sur Debian, YaST lit et écrit les profils Net
 | Adresses, alias, MTU, MAC, ethtool, zone de pare-feu | ✅ PC | `address1..N`, `mtu`, `cloned-mac-address`, section `[ethtool]`, `zone` |
 | Wi-Fi (WPA-PSK, WPA-EAP, WEP, mode, canal, BSSID) | ✅ PC | **connexion réelle depuis l'écran `yast2 lan`** (WPA-PSK) ; **corrigé** : YaST n'interrompt plus l'activation lancée par NetworkManager (la clé était refusée au premier essai) ; clé gardée par l'agent de secrets laissée telle quelle |
 | DNS (serveurs, domaines de recherche) | ✅ PC | DNS global de NetworkManager : `/etc/NetworkManager/conf.d/50-yast-dns.conf`, retiré quand la liste est vidée ou au retour à ifupdown |
-| Routage (route par défaut, routes statiques, transfert IPv4/IPv6) | ✅ tests | `gateway` et `routeN=` dans le profil de la connexion ; transfert par sysctl comme avec ifupdown |
-| Options du client DHCP | ✅ tests | `dhcp-client-id`, `dhcp-send-hostname`, `dhcp-hostname`, `never-default` dans les profils DHCP |
+| Routage (route par défaut, routes statiques, transfert IPv4/IPv6) | ✅ PC | `gateway` et `routeN=` dans le profil de la connexion, appliqués au noyau : route avec passerelle et métrique, route sans interface (rattachée à la carte du réseau de sa passerelle), route sur le lien, suppression ; passerelle par défaut remise sur la carte filaire ; transfert par sysctl comme avec ifupdown |
+| Options du client DHCP | ✅ PC | `dhcp-client-id`, `dhcp-send-hostname`, `dhcp-hostname`, `never-default` dans **tous** les profils DHCP (options globales, comme sur SUSE) ; vérifié avec un serveur dnsmasq sur une paire veth : identifiant et nom reçus, pas de route par défaut malgré l'option routeur ; retour aux valeurs par défaut propre |
 | Profils en mémoire (`/run`) | ✅ tests | profil modifié par YaST déplacé vers `/etc` ; profils générés par NetworkManager (`nm-generated`) ignorés |
 
 ## 11. Hors périmètre

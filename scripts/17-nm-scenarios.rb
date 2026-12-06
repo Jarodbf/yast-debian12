@@ -7,7 +7,12 @@
 #
 #   PROTECT=<interface SSH> GW=<passerelle> ruby 17-nm-scenarios.rb <scénario>
 #
-# Scénarios : status noop dummy dummy-edit dummy-manual bridge vlan wifi dns undns cleanup
+# Scénarios : status noop dummy dummy-edit dummy-manual bridge vlan wifi dns undns
+#             routes unroutes (après dummy) dhcp undhcp cleanup
+#
+# dhcp : paire veth eth9 <-> eth9p (espace de noms yastdhcp, dnsmasq 10.88.0.0/24) ; les
+# options DHCP de YaST sont globales : elles s'appliquent aussi aux autres connexions DHCP
+# (le Wi-Fi par exemple) jusqu'à undhcp.
 require "yast"
 require "digest"
 require "y2network/config"
@@ -21,9 +26,12 @@ require "y2network/connection_config/dummy"
 require "y2network/connection_config/bridge"
 require "y2network/connection_config/vlan"
 require "y2network/connection_config/wireless"
+require "y2network/connection_config/ethernet"
+require "y2network/route"
 require "y2network/network_manager/profiles"
 
 Yast.import "Lan"
+Yast.import "NetworkConfig"
 
 PROTECT = ENV.fetch("PROTECT")
 GW = ENV.fetch("GW")
@@ -206,15 +214,99 @@ when "undns"
   end
   check(!File.exist?("/etc/NetworkManager/conf.d/50-yast-dns.conf"), "global DNS file removed")
   check(wait_for { !sh("cat /etc/resolv.conf").include?("9.9.9.9") }, "resolv.conf back to the DHCP / profile servers")
+when "routes"
+  change do |cfg|
+    routes = cfg.routing.tables.first.routes
+    dm0 = cfg.interfaces.by_name("dm0")
+    routes << Y2Network::Route.new(to: IPAddr.new("10.200.0.0/16"), gateway: IPAddr.new("10.77.0.254"),
+      interface: dm0, options: "metric 50")
+    # without interface: goes through the connection of the network of its gateway
+    routes << Y2Network::Route.new(to: IPAddr.new("10.201.0.0/16"), gateway: IPAddr.new("10.77.0.253"))
+    # without gateway: on the link
+    routes << Y2Network::Route.new(to: IPAddr.new("10.202.0.0/16"), interface: dm0)
+  end
+  text = profile_text("dm0")
+  check(text.match?(%r{^route\d+=10\.200\.0\.0/16,10\.77\.0\.254,50$}), "route with gateway and metric in the profile")
+  check(text.match?(%r{^route\d+=10\.201\.0\.0/16,10\.77\.0\.253$}), "route without interface attached to dm0")
+  check(text.match?(%r{^route\d+=10\.202\.0\.0/16$}), "route on the link")
+  check(wait_for { sh("ip route show 10.200.0.0/16").include?("via 10.77.0.254 dev dm0") }, "10.200.0.0/16 via 10.77.0.254 applied")
+  check(sh("ip route show 10.200.0.0/16").include?("metric 50"), "metric 50 applied")
+  check(sh("ip route show 10.201.0.0/16").include?("via 10.77.0.253 dev dm0"), "10.201.0.0/16 applied")
+  check(sh("ip route show 10.202.0.0/16").include?("dev dm0"), "10.202.0.0/16 on the link applied")
+  back = read_config.routing.routes.select { |r| r.interface&.name == "dm0" }.map { |r| r.to.to_s }.sort
+  check(back == ["10.200.0.0", "10.201.0.0", "10.202.0.0"], "3 routes of dm0 read back")
+  check(sh("ip route show default").include?("via #{GW}"), "default route kept")
+when "unroutes"
+  change do |cfg|
+    cfg.routing.tables.first.routes.reject! { |r| r.to.to_s == "10.200.0.0" }
+  end
+  text = profile_text("dm0")
+  check(!text.include?("10.200.0.0") && text.scan(/^route(\d+)=/).flatten.sort == ["1", "2"], "route removed, others renumbered")
+  check(wait_for { sh("ip route show 10.200.0.0/16").strip.empty? }, "10.200.0.0/16 removed from the kernel")
+  check(sh("ip route show 10.201.0.0/16").include?("dev dm0"), "other routes kept")
+when "dhcp"
+  sh("ip netns add yastdhcp")
+  sh("ip link add eth9 type veth peer name eth9p")
+  sh("ip link set eth9p netns yastdhcp")
+  sh("ip -n yastdhcp addr add 10.88.0.1/24 dev eth9p")
+  sh("ip -n yastdhcp link set eth9p up")
+  sh("rm -f /root/yast-dhcp.log")
+  sh("ip netns exec yastdhcp dnsmasq --interface=eth9p --bind-interfaces --port=0 "      "--dhcp-range=10.88.0.50,10.88.0.60,1h --dhcp-option=3,10.88.0.1 --log-dhcp "      "--log-facility=/root/yast-dhcp.log --pid-file=/run/yast-dhcp.pid --dhcp-leasefile=/run/yast-dhcp.leases")
+  Yast::NetworkConfig.Read
+  File.write("/root/yast-dhcp-before.json", Yast::NetworkConfig.DHCP.to_a.inspect)
+  Yast::NetworkConfig.DHCP["DHCLIENT_CLIENT_ID"] = "yast-test-id"
+  Yast::NetworkConfig.DHCP["DHCLIENT_HOSTNAME_OPTION"] = "yast-dhcp-host"
+  Yast::NetworkConfig.DHCP["DHCLIENT_SET_DEFAULT_ROUTE"] = false
+  Yast::NetworkConfig.Write
+  change do |cfg|
+    eth = Y2Network::ConnectionConfig::Ethernet.new
+    eth.name = eth.interface = "eth9"
+    eth.bootproto = Y2Network::BootProtocol::DHCP4
+    eth.startmode = Y2Network::Startmode.create("auto")
+    add_connection(cfg, eth)
+  end
+  text = profile_text("eth9")
+  check(text.include?("dhcp-client-id=yast-test-id") && text.include?("dhcp-hostname=yast-dhcp-host") &&
+    text.include?("never-default=true"), "DHCP options in the profile of eth9")
+  check(wait_for(30) { sh("ip -br -4 a show eth9").include?("10.88.0.5") }, "eth9 got an address from dnsmasq")
+  log = File.exist?("/root/yast-dhcp.log") ? File.read("/root/yast-dhcp.log") : ""
+  check(log.match?(/client provides name: yast-dhcp-host/), "host name yast-dhcp-host sent")
+  leases = File.exist?("/run/yast-dhcp.leases") ? File.read("/run/yast-dhcp.leases") : ""
+  # type 0 + "yast-test-id"
+  check(leases.include?("00:79:61:73:74:2d:74:65:73:74:2d:69:64"), "client id yast-test-id sent")
+  check(log.include?("option:  3 router  10.88.0.1"), "router offered by the server")
+  check(!sh("ip route show default").include?("eth9"), "no default route through eth9 (never-default)")
+  dhcp_profiles = Y2Network::NetworkManager::Profiles.new.by_interface.select do |_, pr|
+    ["auto"].include?(pr.keyfile.get("ipv4", "method").to_s) || pr.keyfile.get("ipv4", "method").nil?
+  end
+  puts "      DHCP profiles updated: #{dhcp_profiles.keys.join(" ")}"
+when "undhcp"
+  change { |cfg| cfg.connections.reject! { |c| c.name == "eth9" } }
+  check(Dir.glob("#{NM_DIR}/eth9.nmconnection").empty?, "profile of eth9 removed")
+  Yast::NetworkConfig.Read
+  Yast::NetworkConfig.DHCP["DHCLIENT_CLIENT_ID"] = ""
+  Yast::NetworkConfig.DHCP["DHCLIENT_HOSTNAME_OPTION"] = "AUTO"
+  Yast::NetworkConfig.DHCP["DHCLIENT_SET_DEFAULT_ROUTE"] = true
+  Yast::NetworkConfig.Write
+  change { |_cfg| }
+  leftovers = Dir.glob("#{NM_DIR}/*").select { |f| File.read(f).match?(/dhcp-client-id|dhcp-hostname|never-default/) }
+  check(leftovers.empty?, "DHCP options removed from all the profiles")
+  sh("kill $(cat /run/yast-dhcp.pid)")
+  sh("ip link del eth9")
+  sh("ip netns del yastdhcp")
+  check(!sh("ip link").include?("eth9"), "veth pair removed")
 when "cleanup"
   change do |cfg|
     cfg.connections.reject! { |c| ["dm0", "dm1", "br0", "dm0.20"].include?(c.name) }
     cfg.connections.reject! { |c| c.name == WIFI && c.respond_to?(:essid) && c.essid == "YaST-Test" }
   end
   check(wait_for { !sh("ip link").match?(/ (dm0|dm1|br0)[:@]/) }, "test devices removed")
-  check(Dir.glob("#{NM_DIR}/{dm0,dm1,br0,dm0.20,#{WIFI}}.nmconnection").empty?, "test profiles removed")
+  leftover = Dir.glob("#{NM_DIR}/{dm0,dm1,br0,dm0.20,eth9}.nmconnection")
+  # the Wi-Fi profile is a test one only with the test network name
+  leftover += Dir.glob("#{NM_DIR}/#{WIFI}.nmconnection").select { |f| File.read(f).include?("ssid=YaST-Test") }
+  check(leftover.empty?, "test profiles removed")
 else
-  abort "usage: #{$PROGRAM_NAME} status|noop|dummy|dummy-edit|dummy-manual|bridge|vlan|wifi|dns|undns|cleanup"
+  abort "usage: #{$PROGRAM_NAME} status|noop|dummy|dummy-edit|dummy-manual|bridge|vlan|wifi|dns|undns|routes|unroutes|dhcp|undhcp|cleanup"
 end
 
 check(fingerprint == before, "profile of #{PROTECT} untouched")
