@@ -35,7 +35,7 @@ STAGE=$B/stage
 DEBS=$WORK/debs
 LOGS=$WORK/logs
 BRANCH=SLE-15-SP6
-DEBREV="~deb12+1"            # suffixe de version Debian de nos paquets
+DEBREV="~deb12+2"            # suffixe de version Debian de nos paquets
 MAINT="YaST Debian 12 port <root@localhost>"
 JOBS=$(nproc)
 
@@ -84,6 +84,84 @@ elf_files() {
     done
 }
 
+# Licence et origine de chaque paquet (fichier copyright)
+declare -A PKG_LICENSE=(
+  [libyui-deb12]="LGPL-2.1-only OR LGPL-3.0-only|https://github.com/libyui/libyui"
+  [libyui-ncurses-deb12]="LGPL-2.1-only OR LGPL-3.0-only|https://github.com/libyui/libyui"
+  [yast2-core-deb12]="GPL-2.0-or-later|https://github.com/yast/yast-core"
+  [yast2-devtools-deb12]="GPL-2.0-or-later|https://github.com/yast/yast-devtools"
+  [yast2-hardware-detection-deb12]="GPL-2.0-or-later|https://github.com/yast/yast-hardware-detection"
+  [yast2-ycp-ui-bindings-deb12]="GPL-2.0-only|https://github.com/yast/yast-ycp-ui-bindings"
+  [yast2-ruby-bindings-deb12]="GPL-2.0-only|https://github.com/yast/yast-ruby-bindings"
+  [yast2-deb12]="GPL-2.0-only|https://github.com/yast/yast-yast2"
+  [yast2-network-deb12]="GPL-2.0-only|https://github.com/yast/yast-network"
+  [yast2-storage-compat-deb12]="GPL-2.0-only|port Debian 12 de YaST (compat/y2storage)"
+  [ruby-cfa-deb12]="LGPL-3.0-only|https://rubygems.org/gems/cfa"
+  [ruby-cheetah-deb12]="MIT|https://rubygems.org/gems/cheetah"
+  [ruby-abstract-method-deb12]="MIT|https://rubygems.org/gems/abstract_method"
+)
+
+# Finition d'un paquet (règles Debian, vérifiées par lintian) : binaires allégés,
+# droits, pages de manuel compressées, copyright et changelog, sans fichiers git
+tidy_package() {
+  local pkg=$1 ver=$2 root=$STAGE/$1
+  local doc=$root/usr/share/doc/$pkg f
+  find "$root" -name .gitignore -delete
+  while IFS= read -r f; do
+    case "$f" in
+      *.so | *.so.*) strip --strip-unneeded --remove-section=.comment --remove-section=.note "$f"
+                     chmod 0644 "$f" ;;
+      *.o | *.a) ;;
+      *) strip --strip-unneeded --remove-section=.comment --remove-section=.note "$f" ;;
+    esac
+  done < <(elf_files "$root")
+  # exécutable mais ni ELF ni script : bit x retiré
+  find "$root" -type f -perm /111 ! -path '*/DEBIAN/*' -print0 |
+    while IFS= read -r -d '' f; do
+      [ "$(head -c2 "$f")" = "#!" ] && continue
+      file -b "$f" | grep -q '^ELF' && continue
+      chmod a-x "$f"
+    done
+  find "$root" -type f ! -path '*/DEBIAN/*' -perm 0444 -exec chmod 0644 {} +
+  if [ -d "$root/usr/share/man" ]; then
+    find "$root/usr/share/man" -type f ! -name '*.gz' -exec gzip -9n {} +
+    # liens vers une page compressée : yast.8 -> yast2.8 devient yast.8.gz -> yast2.8.gz
+    find "$root/usr/share/man" -type l ! -name '*.gz' -print0 |
+      while IFS= read -r -d '' f; do
+        local target; target=$(readlink "$f")
+        [ -e "$(dirname "$f")/$target.gz" ] || continue
+        ln -sf "$target.gz" "$f.gz" && rm -f "$f"
+      done
+  fi
+  mkdir -p "$doc"
+  if [ ! -f "$doc/copyright" ]; then
+    local entry=${PKG_LICENSE[$pkg]:-"GPL-2.0-only|https://github.com/yast"}
+    local lic=${entry%%|*} src=${entry#*|}
+    {
+      echo "Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/"
+      echo "Upstream-Name: ${pkg%-deb12}"
+      echo "Source: $src"
+      echo
+      echo "Files: *"
+      echo "Copyright: SUSE LLC and contributors"
+      echo "License: $lic"
+      case "$lic" in
+        LGPL-2.1*) echo " On Debian systems, see /usr/share/common-licenses/LGPL-2.1 and LGPL-3." ;;
+        LGPL-3*)   echo " On Debian systems, see /usr/share/common-licenses/LGPL-3." ;;
+        GPL-2*)    echo " On Debian systems, see /usr/share/common-licenses/GPL-2." ;;
+      esac
+    } > "$doc/copyright"
+  fi
+  {
+    echo "$pkg ($ver) bookworm; urgency=medium"
+    echo
+    echo "  * Port Debian 12 de la branche SUSE $BRANCH (voir PORTING.md)."
+    echo
+    echo " -- $MAINT  $(date -R -d "@${SOURCE_DATE_EPOCH:-$(date +%s)}")"
+  } | gzip -9n > "$doc/changelog.gz"
+  chmod 0644 "$doc/copyright" "$doc/changelog.gz"
+}
+
 # make_deb <paquet> <version> <description> [<Depends supplémentaires>]
 # - Depends calculés par dpkg-shlibdeps + dépendances explicites
 # - fichier DEBIAN/shlibs généré pour les bibliothèques à SONAME
@@ -93,6 +171,7 @@ make_deb() {
   local root=$STAGE/$pkg
   local deb=$DEBS/${pkg}_${ver}_amd64.deb
   mkdir -p "$root/DEBIAN"
+  tidy_package "$pkg" "$ver"
 
   local elfs shdeps=""
   mapfile -t elfs < <(elf_files "$root")
@@ -254,7 +333,7 @@ step_core() {
   command -v y2tool >/dev/null || { echo "Lancer d'abord l'étape devtools"; exit 1; }
   autotools_build "$B/yast-core" yast2-core-deb12
   make_deb yast2-core-deb12 "$ver" "YaST - cœur (interpréteur YCP, WFM, agents SCR, en-têtes inclus)" \
-    "perl"
+    "perl, ruby"
   install_deb "$DEBS/yast2-core-deb12_${ver}_amd64.deb"
 }
 
@@ -277,7 +356,7 @@ step_ruby-bindings() {
     -DLIB=lib -DCMAKE_SKIP_RPATH=1 \
     -DCMAKE_MODULE_PATH="$B/yast-ruby-bindings/cmake/modules;/usr/share/cmake/Modules"
   make_deb yast2-ruby-bindings-deb12 "$ver" "YaST - intégration Ruby (modules Yast::, y2start)" \
-    "ruby, ruby-fast-gettext, yast2-core-deb12, yast2-ycp-ui-bindings-deb12"
+    "ruby, ruby3.1, ruby-fast-gettext, yast2-core-deb12, yast2-ycp-ui-bindings-deb12"
   install_deb "$DEBS/yast2-ruby-bindings-deb12_${ver}_amd64.deb"
 }
 
@@ -302,8 +381,18 @@ step_yast2() {
   done
   ( cd "$B/yast-yast2" && rake install DESTDIR="$STAGE/yast2-deb12" )
   # Pas de liens /sbin/yast* : Debian 12 a /usr fusionné (/sbin -> /usr/sbin).
+  # Purge : journaux et données d'exécution de YaST retirés (règle Debian 10.8)
+  mkdir -p "$STAGE/yast2-deb12/DEBIAN"
+  cat > "$STAGE/yast2-deb12/DEBIAN/postrm" <<'EOS'
+#!/bin/sh
+set -e
+if [ "$1" = purge ]; then
+  rm -rf /var/log/YaST2 /var/lib/YaST2
+fi
+EOS
+  chmod 0755 "$STAGE/yast2-deb12/DEBIAN/postrm"
   make_deb yast2-deb12 "$ver" "YaST - bibliothèque yast2 (modules communs, scripts yast/yast2)" \
-    "yast2-ruby-bindings-deb12, yast2-ycp-ui-bindings-deb12, yast2-hardware-detection-deb12, libyui-ncurses-deb12, ruby-abstract-method-deb12, ruby-cheetah-deb12, ruby-cfa-deb12, augeas-lenses, ruby-augeas, ruby-nokogiri, ruby-simpleidn, gpg, tar, hostname"
+    "yast2-ruby-bindings-deb12, yast2-ycp-ui-bindings-deb12, yast2-hardware-detection-deb12, libyui-ncurses-deb12, ruby-abstract-method-deb12, ruby-cheetah-deb12, ruby-cfa-deb12, augeas-lenses, ruby-augeas, ruby-nokogiri, ruby-simpleidn, gpg"
   install_deb "$DEBS/yast2-deb12_${ver}_amd64.deb"
 }
 
@@ -347,7 +436,7 @@ step_storage-compat() {
   rm -rf "${STAGE:?}/$pkg"
   install -D -m 644 "$WORK/compat/y2storage/lib/y2storage.rb" "$STAGE/$pkg$vendor/y2storage.rb"
   make_deb "$pkg" "$ver" "YaST - remplacement minimal de yast2-storage-ng (racine réseau ou non)" \
-    "ruby, util-linux"
+    "ruby"
   install_deb "$DEBS/${pkg}_${ver}_amd64.deb"
 }
 
@@ -357,7 +446,7 @@ step_network() {
   rm -rf "${STAGE:?}/yast2-network-deb12"
   ( cd "$B/yast-network" && rake install DESTDIR="$STAGE/yast2-network-deb12" )
   make_deb yast2-network-deb12 "$ver" "YaST - configuration du réseau" \
-    "yast2-deb12, yast2-storage-compat-deb12, augeas-lenses, hwinfo, iproute2, ifupdown, hostname, ethtool"
+    "yast2-deb12, yast2-storage-compat-deb12, augeas-lenses, hwinfo, iproute2, ifupdown, ethtool"
   install_deb "$DEBS/yast2-network-deb12_${ver}_amd64.deb"
 }
 

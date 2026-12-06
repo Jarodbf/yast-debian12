@@ -454,6 +454,30 @@ début à la fin), `scripts/17-nm-scenarios.rb` : `noop`, `dummy`, `dummy-edit`,
 `scripts/11-backend-switch.sh` avec deux allers-retours NetworkManager ↔ ifupdown, tous les contrôles
 OK, bond LACP remonté sans avertissement. rspec : 469 exemples, 0 échec.
 
+### Qualité des paquets : lintian, mise à jour, désinstallation (2026-12-06)
+Révision des paquets passée à `~deb12+2`. Nouvelle finition commune (`tidy_package` dans
+`build.sh`, appelée par `make_deb`) :
+- binaires et bibliothèques allégés (`strip --strip-unneeded`), `.so` en 0644, bit d'exécution
+  retiré des fichiers qui ne sont ni ELF ni scripts, fichiers 0444 en 0644, `.gitignore` retirés ;
+- pages de manuel compressées, liens refaits (`yast.8.gz -> yast2.8.gz`, sinon `man yast` cassé) ;
+- `/usr/share/doc/<paquet>/copyright` (licence et origine de chaque dépôt : LGPL-2.1/3 pour libyui,
+  GPL-2.0 pour YaST, MIT / LGPL-3.0 pour les gems) et `changelog.gz` ;
+- dépendances : `ruby3.1` pour `yast2-ruby-bindings-deb12` (`y2start`), `ruby` pour
+  `yast2-core-deb12` (`ybcdump`) ; plus de dépendance sur les paquets essentiels (tar, hostname,
+  util-linux) ;
+- `yast2-deb12` : script `postrm` qui retire `/var/log/YaST2` et `/var/lib/YaST2` à la purge.
+
+Restent signalés par lintian, sans effet : adresse du mainteneur `root@localhost`, `RUNPATH`
+`/usr/lib/YaST2/plugin` (greffons YaST), fichiers `.la` (chargement des greffons), noms de paquets
+différents des SONAME.
+
+Cycle de vie vérifié sur la VM (`scripts/18-package-lifecycle.sh`, tous les contrôles OK) :
+mise à jour `~deb12+1` → `~deb12+2` (gems installées par `gem install` remplacées par les paquets),
+`apt remove` (plus aucun fichier des paquets, commande `yast` retirée), `dpkg --purge` (plus de
+`/etc/YaST2`, `/usr/share/YaST2`, `/usr/lib/YaST2`, `/var/lib/YaST2`, `/var/log/YaST2`),
+réinstallation sur un système sans YaST. Après chaque phase : fichiers réseau, services et adresses
+identiques, passerelle et DNS joignables. PC mis à jour en `~deb12+2`, profils inchangés.
+
 ### Bibliothèques YaST (autotools)
 `y2tool get-lib` renvoie `lib` sur Debian : les bibliothèques YaST vont dans `/usr/lib`
 (et `/usr/lib/YaST2/plugin`), pas dans le répertoire multiarch.
