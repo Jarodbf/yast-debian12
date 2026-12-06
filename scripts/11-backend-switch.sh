@@ -1,14 +1,14 @@
 #!/bin/bash
-# Étape 6 — tests réels du changement de backend réseau de yast2 lan sur la VM
-# Debian 12 (onglet « Options globales », « Méthode de configuration réseau »).
+# Step 6 — real tests of the network backend switch of yast2 lan on the Debian 12
+# VM ("Global Options" tab, "Network Setup Method").
 #
-# Phases (chacune lancée à part, enp0s3 = accès SSH change de gestionnaire) :
-#   start      sauvegarde + retour arrière automatique dans 20 min (systemd-run)
+# Phases (each run on its own, enp0s3 = SSH access changes manager):
+#   start      backup + automatic rollback in 20 min (systemd-run)
 #   nm         ifupdown -> NetworkManager
-#   nm-check   vérifications (après redémarrage par exemple)
+#   nm-check   checks (after a reboot for example)
 #   ifupdown   NetworkManager -> ifupdown
-#   none       ifupdown -> réseau désactivé, puis ifupdown -> ifupdown
-#   finish     état d'origine (NetworkManager réactivé), retour arrière annulé
+#   none       ifupdown -> network disabled, then ifupdown -> ifupdown
+#   finish     original state (NetworkManager enabled again), rollback cancelled
 #
 #   SRC=/root/yast-network-src/src bash 11-backend-switch.sh <phase>
 export LANG=C.UTF-8 TERM=dumb
@@ -56,7 +56,7 @@ case "$1" in
     cp -a /etc/NetworkManager "$BACKUP/"
     cat > /root/backend-rollback.sh <<EOF
 #!/bin/bash
-# Retour arrière automatique du test de changement de backend
+# Automatic rollback of the backend switch test
 rm -rf /etc/network /etc/NetworkManager
 cp -a $BACKUP/network $BACKUP/NetworkManager /etc/
 systemctl enable networking NetworkManager
@@ -65,46 +65,46 @@ ifup enp0s3; ifup -a
 EOF
     chmod +x /root/backend-rollback.sh
     systemd-run --on-active=1200 --unit=yast-rollback /root/backend-rollback.sh
-    echo "sauvegarde dans $BACKUP ; retour arrière automatique dans 20 min (yast-rollback.timer)"
+    echo "backup in $BACKUP; automatic rollback in 20 min (yast-rollback.timer)"
     ;;
   nm)
     switch_to network_manager
     ;&
   nm-check)
-    check "networking.service désactivé" sh -c "! systemctl is-enabled -q networking"
-    check "NetworkManager actif" systemctl is-active -q NetworkManager
-    check "blocs ifupdown mis de côté ($PARKING)" grep -q '### YaST: enp0s8 from' "$PARKING"
-    check "/etc/network/interfaces ne configure plus enp0s3" sh -c "! grep -q 'iface enp0s3' /etc/network/interfaces"
-    check "fichier NetworkManager d'enp0s8" sh -c "grep -lq 'interface-name=enp0s8' /etc/NetworkManager/system-connections/*"
-    check "enp0s8 gérée par NetworkManager" wait_for sh -c "nmcli -t -f DEVICE,STATE dev | grep -q '^enp0s8:connected$'"
-    check "enp0s8 a 192.168.50.1 (NetworkManager)" wait_for has_addr enp0s8 192.168.50.1/24
-    check "enp0s3 gérée par NetworkManager, 10.0.2.15" sh -c "nmcli -t -f DEVICE,STATE dev | grep -q '^enp0s3:connected$' && ip -4 -br a show enp0s3 | grep -q 10.0.2.15"
-    check "le DNS fonctionne" getent ahosts deb.debian.org
+    check "networking.service disabled" sh -c "! systemctl is-enabled -q networking"
+    check "NetworkManager active" systemctl is-active -q NetworkManager
+    check "ifupdown stanzas parked ($PARKING)" grep -q '### YaST: enp0s8 from' "$PARKING"
+    check "/etc/network/interfaces no longer configures enp0s3" sh -c "! grep -q 'iface enp0s3' /etc/network/interfaces"
+    check "NetworkManager file of enp0s8" sh -c "grep -lq 'interface-name=enp0s8' /etc/NetworkManager/system-connections/*"
+    check "enp0s8 managed by NetworkManager" wait_for sh -c "nmcli -t -f DEVICE,STATE dev | grep -q '^enp0s8:connected$'"
+    check "enp0s8 has 192.168.50.1 (NetworkManager)" wait_for has_addr enp0s8 192.168.50.1/24
+    check "enp0s3 managed by NetworkManager, 10.0.2.15" sh -c "nmcli -t -f DEVICE,STATE dev | grep -q '^enp0s3:connected$' && ip -4 -br a show enp0s3 | grep -q 10.0.2.15"
+    check "DNS works" getent ahosts deb.debian.org
     ;;
   ifupdown)
     switch_to ifupdown
-    check "blocs remis en place" sh -c "test ! -e $PARKING && grep -q 'iface enp0s8' /etc/network/interfaces.d/enp0s8 && grep -q 'iface enp0s3' /etc/network/interfaces"
-    check "networking.service activé" systemctl is-enabled -q networking
-    check "NetworkManager arrêté et désactivé (comme sur SUSE)" sh -c "! systemctl is-active -q NetworkManager && ! systemctl is-enabled -q NetworkManager"
-    check "enp0s8 gérée par ifupdown, 192.168.50.1" wait_for sh -c "ifquery --state | grep -q '^enp0s8=' && ip -4 -br a show enp0s8 | grep -q 192.168.50.1/24"
-    check "enp0s3 gérée par ifupdown, 10.0.2.15" wait_for sh -c "ifquery --state | grep -q '^enp0s3=' && ip -4 -br a show enp0s3 | grep -q 10.0.2.15"
-    check "le DNS fonctionne" getent ahosts deb.debian.org
+    check "stanzas put back" sh -c "test ! -e $PARKING && grep -q 'iface enp0s8' /etc/network/interfaces.d/enp0s8 && grep -q 'iface enp0s3' /etc/network/interfaces"
+    check "networking.service enabled" systemctl is-enabled -q networking
+    check "NetworkManager stopped and disabled (as on SUSE)" sh -c "! systemctl is-active -q NetworkManager && ! systemctl is-enabled -q NetworkManager"
+    check "enp0s8 managed by ifupdown, 192.168.50.1" wait_for sh -c "ifquery --state | grep -q '^enp0s8=' && ip -4 -br a show enp0s8 | grep -q 192.168.50.1/24"
+    check "enp0s3 managed by ifupdown, 10.0.2.15" wait_for sh -c "ifquery --state | grep -q '^enp0s3=' && ip -4 -br a show enp0s3 | grep -q 10.0.2.15"
+    check "DNS works" getent ahosts deb.debian.org
     ;;
   none)
     switch_to none
-    check "networking.service désactivé" sh -c "! systemctl is-enabled -q networking"
-    check "configuration ifupdown conservée" grep -q 'iface enp0s8' /etc/network/interfaces.d/enp0s8
-    check "aucun fichier /etc/sysconfig/network/ifcfg-*" sh -c "! ls /etc/sysconfig/network/ifcfg-* 2>/dev/null | grep -q ."
-    check "interfaces laissées en place (rien n'est éteint)" has_addr enp0s8 192.168.50.1/24
+    check "networking.service disabled" sh -c "! systemctl is-enabled -q networking"
+    check "ifupdown configuration kept" grep -q 'iface enp0s8' /etc/network/interfaces.d/enp0s8
+    check "no /etc/sysconfig/network/ifcfg-* file" sh -c "! ls /etc/sysconfig/network/ifcfg-* 2>/dev/null | grep -q ."
+    check "interfaces left in place (nothing is shut down)" has_addr enp0s8 192.168.50.1/24
     switch_to ifupdown
-    check "retour à ifupdown : networking.service activé" systemctl is-enabled -q networking
+    check "back to ifupdown: networking.service enabled" systemctl is-enabled -q networking
     ;;
   finish)
     systemctl enable --now NetworkManager >/dev/null 2>&1
     systemctl stop yast-rollback.timer 2>/dev/null
-    check "NetworkManager réactivé (état d'origine)" systemctl is-active -q NetworkManager
-    check "NetworkManager laisse enp0s8 à ifupdown" sh -c "nmcli -t -f DEVICE,STATE dev | grep -q '^enp0s8:unmanaged'"
-    check "retour arrière automatique annulé" sh -c "! systemctl is-active -q yast-rollback.timer"
+    check "NetworkManager enabled again (original state)" systemctl is-active -q NetworkManager
+    check "NetworkManager leaves enp0s8 to ifupdown" sh -c "nmcli -t -f DEVICE,STATE dev | grep -q '^enp0s8:unmanaged'"
+    check "automatic rollback cancelled" sh -c "! systemctl is-active -q yast-rollback.timer"
     ;;
   *)
     echo "usage: $0 start|nm|nm-check|ifupdown|none|finish" >&2; exit 1 ;;

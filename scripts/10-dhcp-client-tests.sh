@@ -1,11 +1,11 @@
 #!/bin/bash
-# Étape 6 — tests réels des options du client DHCP de yast2 lan (onglet
-# « Options globales ») sur la VM Debian 12.
+# Step 6 — real tests of the DHCP client options of yast2 lan ("Global Options"
+# tab) on the Debian 12 VM.
 #
-# Prérequis : serveur DHCP VirtualBox sur le réseau yasttest, qui annonce aussi
-# une passerelle (option 3 = 192.168.50.254) ; 07-vm-scenarios.rb dans /root.
-# enp0s8 passe en DHCP le temps du test (avec « metric 100 » pour ne pas
-# gêner la route par défaut d'enp0s3), puis revient en statique.
+# Requirements: VirtualBox DHCP server on the yasttest network, which also
+# announces a gateway (option 3 = 192.168.50.254); 07-vm-scenarios.rb in /root.
+# enp0s8 is set to DHCP for the test (with "metric 100" so as not to disturb
+# the default route of enp0s3), then goes back to static.
 #
 #   SRC="/root/yast-network-src/src:/root/yast2-src/library/network/src" bash 10-dhcp-client-tests.sh
 export LANG=C.UTF-8 TERM=dumb DEBIAN_FRONTEND=noninteractive
@@ -49,43 +49,43 @@ apt-get install -y -q tcpdump >/dev/null 2>&1
 rm -f /etc/sysconfig/network/dhcp     # left over by the SUSE code before the fix
 cp -a /etc/dhcp/dhclient.conf /root/dhclient.conf.before-test
 
-echo "===== enp0s8 en DHCP"
+echo "===== enp0s8 with DHCP"
 ruby /root/07-vm-scenarios.rb dhcp-live 2>&1 | grep -E '^(PASS|FAIL)'
 grep -q '^\s*metric' "$STANZA" || sed -i "/^iface $IF inet dhcp/a\    metric 100" "$STANZA"
 
-echo "===== Réglages Debian par défaut (nom d'hôte envoyé, route par défaut acceptée)"
+echo "===== Debian default settings (host name sent, default route accepted)"
 set_options AUTO "" yes
 renew_and_capture
-check "le nom d'hôte de la machine est envoyé ($(hostname))" grep -q "Hostname.*\"$(hostname)\"" /tmp/dhcp.cap
-check "route par défaut reçue par DHCP (via 192.168.50.254, metric 100)" sh -c "ip route | grep -q 'default via 192.168.50.254 dev $IF'"
-check "pas de fichier /etc/sysconfig/network/dhcp" test ! -e /etc/sysconfig/network/dhcp
+check "the machine's host name is sent ($(hostname))" grep -q "Hostname.*\"$(hostname)\"" /tmp/dhcp.cap
+check "default route received by DHCP (via 192.168.50.254, metric 100)" sh -c "ip route | grep -q 'default via 192.168.50.254 dev $IF'"
+check "no /etc/sysconfig/network/dhcp file" test ! -e /etc/sysconfig/network/dhcp
 
-echo "===== Nom d'hôte et identifiant choisis, sans route par défaut"
+echo "===== Chosen host name and identifier, no default route"
 set_options yast-dhcp-test yast-test-id no
-check "dhclient.conf : send host-name \"yast-dhcp-test\"" grep -qx 'send host-name "yast-dhcp-test";' /etc/dhcp/dhclient.conf
-check "dhclient.conf : send dhcp-client-identifier \"yast-test-id\"" grep -qx 'send dhcp-client-identifier "yast-test-id";' /etc/dhcp/dhclient.conf
-check "dhclient.conf : plus de send host-name = gethostname()" sh -c "! grep -q '^send host-name = gethostname' /etc/dhcp/dhclient.conf"
-check "crochet $HOOK écrit" grep -q 'unset new_routers' "$HOOK"
+check "dhclient.conf: send host-name \"yast-dhcp-test\"" grep -qx 'send host-name "yast-dhcp-test";' /etc/dhcp/dhclient.conf
+check "dhclient.conf: send dhcp-client-identifier \"yast-test-id\"" grep -qx 'send dhcp-client-identifier "yast-test-id";' /etc/dhcp/dhclient.conf
+check "dhclient.conf: no send host-name = gethostname() anymore" sh -c "! grep -q '^send host-name = gethostname' /etc/dhcp/dhclient.conf"
+check "hook $HOOK written" grep -q 'unset new_routers' "$HOOK"
 renew_and_capture
-check "le nom yast-dhcp-test est envoyé" grep -q 'Hostname.*"yast-dhcp-test"' /tmp/dhcp.cap
+check "the name yast-dhcp-test is sent" grep -q 'Hostname.*"yast-dhcp-test"' /tmp/dhcp.cap
 # tcpdump shows the first byte ("y" = 121) as a hardware type, then "ast-test-id" in hexadecimal
-check "l'identifiant yast-test-id est envoyé" grep -q 'Client-ID.*hardware-type 121, 61:73:74:2d:74:65:73:74:2d:69:64' /tmp/dhcp.cap
-check "bail obtenu malgré tout" sh -c "ip -4 -br a show $IF | grep -q '192.168.50.1[0-9][0-9]'"
-check "aucune route par défaut via $IF" sh -c "! ip route | grep -q 'default via 192.168.50.254'"
-check "NetworkConfig relit les mêmes valeurs" ruby -e '
+check "the identifier yast-test-id is sent" grep -q 'Client-ID.*hardware-type 121, 61:73:74:2d:74:65:73:74:2d:69:64' /tmp/dhcp.cap
+check "lease obtained anyway" sh -c "ip -4 -br a show $IF | grep -q '192.168.50.1[0-9][0-9]'"
+check "no default route through $IF" sh -c "! ip route | grep -q 'default via 192.168.50.254'"
+check "NetworkConfig reads the same values back" ruby -e '
   require "yast"; Yast.import "NetworkConfig"; Yast::NetworkConfig.Read
   d = Yast::NetworkConfig.DHCP
   exit(d["DHCLIENT_HOSTNAME_OPTION"] == "yast-dhcp-test" && d["DHCLIENT_CLIENT_ID"] == "yast-test-id" &&
        d["DHCLIENT_SET_DEFAULT_ROUTE"] == false ? 0 : 1)'
-check "pas de fichier /etc/sysconfig/network/dhcp" test ! -e /etc/sysconfig/network/dhcp
+check "no /etc/sysconfig/network/dhcp file" test ! -e /etc/sysconfig/network/dhcp
 
-echo "===== Retour aux réglages Debian par défaut"
+echo "===== Back to the Debian default settings"
 set_options AUTO "" yes
-check "dhclient.conf identique à l'original" cmp -s /root/dhclient.conf.before-test /etc/dhcp/dhclient.conf
-check "crochet supprimé" test ! -e "$HOOK"
+check "dhclient.conf identical to the original" cmp -s /root/dhclient.conf.before-test /etc/dhcp/dhclient.conf
+check "hook removed" test ! -e "$HOOK"
 
-echo "===== enp0s8 de nouveau en statique"
+echo "===== enp0s8 static again"
 sed -i '/^\s*metric 100$/d' "$STANZA"
 ruby /root/07-vm-scenarios.rb static 2>&1 | grep -E '^(PASS|FAIL)'
-check "plus de route par défaut via $IF" sh -c "! ip route | grep -q 'dev $IF.*default\|default.*dev $IF'"
+check "no default route through $IF anymore" sh -c "! ip route | grep -q 'dev $IF.*default\|default.*dev $IF'"
 exit $FAILED

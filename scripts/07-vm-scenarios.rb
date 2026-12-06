@@ -1,13 +1,13 @@
-# Étape 6 — scénarios de test du backend ifupdown sur la VM Debian 12.
+# Step 6 — test scenarios of the ifupdown backend on the Debian 12 VM.
 #
-# Utilise le code de YaST sans interface (lecteur, écrivain, PackageSystem),
-# applique réellement la configuration (ifdown/ifup) sur la carte de test
-# enp0s8 et vérifie le fichier écrit, l'état du système et la relecture.
-# enp0s3 (accès SSH) n'est jamais modifiée.
+# Uses the YaST code without UI (reader, writer, PackageSystem), really
+# applies the configuration (ifdown/ifup) on the test card enp0s8 and checks
+# the written file, the system state and the reading back.
+# enp0s3 (SSH access) is never changed.
 #
-#   Y2DIR=/root/yast-network-src/src ruby 07-vm-scenarios.rb <scénario>
+#   Y2DIR=/root/yast-network-src/src ruby 07-vm-scenarios.rb <scenario>
 #
-# Scénarios : route unroute vlan unvlan bridge unbridge bond unbond lacp lacp2 lacp2-check lacp2-failover
+# Scenarios: route unroute vlan unvlan bridge unbridge bond unbond lacp lacp2 lacp2-check lacp2-failover
 #   unlacp2 ethtool ethtool-check unethtool virtual virtual-check unvirtual dhcp dhcp-live
 #   dhcp-check forwarding unforwarding ipv6gw unipv6gw hosts module unmodule ipv6off ipv6on
 #   rename rename-check unrename mtu mtu-check unmtu alias alias-check unalias bondadd bondadd-check bonddel undummy

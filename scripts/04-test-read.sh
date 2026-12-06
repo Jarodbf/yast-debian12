@@ -1,12 +1,12 @@
 #!/bin/bash
-# Étape 4a — vérifie la lecture de /etc/network/interfaces dans "yast2 lan".
+# Step 4a — checks the reading of /etc/network/interfaces in "yast2 lan".
 #
-# Installe temporairement une configuration de démonstration (celle des tests
-# rspec), lance yast2 lan, puis remet la configuration d'origine.
-# Rien n'est appliqué au réseau : ni ifup/ifdown, et l'écriture est encore
-# désactivée dans le backend ifupdown.
+# Temporarily installs a demo configuration (the one of the rspec tests),
+# runs yast2 lan, then puts the original configuration back.
+# Nothing is applied to the network: no ifup/ifdown, and writing is still
+# disabled in the ifupdown backend.
 #
-#   bash /work/scripts/04-test-lecture.sh
+#   bash /work/scripts/04-test-read.sh
 set -u
 LOGS=/work/logs
 DEMO=/work/src/yast-network/test/data/ifupdown/full/etc
@@ -15,14 +15,14 @@ BACKUP=/root/network-backup-$(date +%Y%m%d-%H%M%S)
 mkdir -p "$LOGS" /var/log/YaST2 "$BACKUP"
 cp -a /etc/network "$BACKUP/" 2>/dev/null
 cp -a /etc/resolv.conf "$BACKUP/" 2>/dev/null
-echo "Configuration d'origine sauvegardée dans $BACKUP"
+echo "Original configuration saved in $BACKUP"
 
 restore() {
   rm -rf /etc/network
   cp -a "$BACKUP/network" /etc/ 2>/dev/null || mkdir -p /etc/network
-  # /etc/resolv.conf est géré par Docker : on remet son contenu, pas le fichier
+  # /etc/resolv.conf is managed by Docker: its content is restored, not the file
   [ -f "$BACKUP/resolv.conf" ] && cat "$BACKUP/resolv.conf" > /etc/resolv.conf
-  echo "Configuration d'origine remise en place."
+  echo "Original configuration restored."
 }
 trap restore EXIT
 
@@ -39,6 +39,6 @@ yast2 lan 2> "$LOGS/04-lan-stderr.txt"
 rc=$?
 
 cp /var/log/YaST2/y2log "$LOGS/04-y2log-lan.txt"
-echo "yast2 lan terminé (code $rc). Journaux :"
+echo "yast2 lan finished (code $rc). Logs:"
 echo "  $LOGS/04-y2log-lan.txt"
 echo "  $LOGS/04-lan-stderr.txt"

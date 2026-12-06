@@ -1,31 +1,31 @@
 #!/bin/bash
-# build.sh — construit le socle YaST pour Debian 12 et l'emballe en .deb (préfixe /usr).
+# build.sh — builds the YaST foundation for Debian 12 and packages it as .deb files (prefix /usr).
 #
-# Usage (dans le conteneur, en root) :
-#   bash /work/build.sh <étape> [<étape>...]
+# Usage (in the container, as root):
+#   bash /work/build.sh <step> [<step>...]
 #
-# Étapes, dans l'ordre :
-#   deps            dépendances apt + gems + clone des dépôts complémentaires
-#   libyui          libyui (cœur)                       -> libyui-deb12
-#   libyui-ncurses  backend ncurses                     -> libyui-ncurses-deb12
-#   devtools        yast-devtools (y2tool, macros autotools) -> yast2-devtools-deb12
-#   core            yast-core (interpréteur, agents SCR)     -> yast2-core-deb12
-#   ycp-ui-bindings pont UI YaST <-> libyui (py2UI)         -> yast2-ycp-ui-bindings-deb12
-#   ruby-bindings   intégration Ruby (yastx, y2start)       -> yast2-ruby-bindings-deb12
-#   hardware-detection agent SCR .probe (libhd de Debian) -> yast2-hardware-detection-deb12
-#   gems            gems absentes de Debian (cfa, cheetah, abstract_method) -> ruby-*-deb12
-#   yast2           bibliothèque yast2 (modules Ruby communs) -> yast2-deb12
-#   smoke           test rapide sans UI : Ruby -> YaST -> SCR -> agent .probe
-#   storage-compat  remplacement minimal de yast2-storage-ng   -> yast2-storage-compat-deb12
+# Steps, in order:
+#   deps            apt dependencies + gems + clone of the extra repositories
+#   libyui          libyui (core)                       -> libyui-deb12
+#   libyui-ncurses  ncurses backend                     -> libyui-ncurses-deb12
+#   devtools        yast-devtools (y2tool, autotools macros) -> yast2-devtools-deb12
+#   core            yast-core (interpreter, SCR agents)     -> yast2-core-deb12
+#   ycp-ui-bindings YaST UI <-> libyui bridge               -> yast2-ycp-ui-bindings-deb12
+#   ruby-bindings   Ruby integration (yastx, y2start)       -> yast2-ruby-bindings-deb12
+#   hardware-detection .probe SCR agent (Debian's libhd) -> yast2-hardware-detection-deb12
+#   gems            gems missing from Debian (cfa, cheetah, abstract_method) -> ruby-*-deb12
+#   yast2           yast2 library (common Ruby modules)     -> yast2-deb12
+#   smoke           quick test without UI: Ruby -> YaST -> SCR -> .probe agent
+#   storage-compat  minimal stand-in for yast2-storage-ng   -> yast2-storage-compat-deb12
 #   network         yast2-network                           -> yast2-network-deb12
-#   network-test    tests rspec des backends ifupdown et NetworkManager
+#   network-test    rspec tests of the ifupdown and NetworkManager backends
 #
-# Organisation :
-#   /work/src/<dépôt>     sources git (patchées, versionnées)
-#   /build/<dépôt>        copie de travail + répertoires build/ (disque du conteneur, rapide)
-#   /build/stage/<paquet> arborescence installée (DESTDIR) servant à fabriquer le .deb
-#   /work/debs/           .deb produits
-#   /work/logs/build-<étape>.log
+# Layout:
+#   /work/src/<repo>      git sources (patched, versioned)
+#   /build/<repo>         working copy + build/ directories (container disk, fast)
+#   /build/stage/<pkg>    installed tree (DESTDIR) used to make the .deb
+#   /work/debs/           .deb files produced
+#   /work/logs/build-<step>.log
 set -euo pipefail
 
 WORK=/work
@@ -35,27 +35,27 @@ STAGE=$B/stage
 DEBS=$WORK/debs
 LOGS=$WORK/logs
 BRANCH=SLE-15-SP6
-DEBREV="~deb12+2"            # suffixe de version Debian de nos paquets
+DEBREV="~deb12+2"            # Debian version suffix of our packages
 MAINT="YaST Debian 12 port <root@localhost>"
 JOBS=$(nproc)
 
 export DEBIAN_FRONTEND=noninteractive
-export CMAKE_INSTALL_PREFIX=/usr   # libyui lit cette variable d'environnement
+export CMAKE_INSTALL_PREFIX=/usr   # libyui reads this environment variable
 
 mkdir -p "$B" "$STAGE" "$DEBS" "$LOGS"
 
 log() { printf '\n>>> %s\n' "$*"; }
 
 # --------------------------------------------------------------------------
-# Outils communs
+# Common tools
 # --------------------------------------------------------------------------
 
-# Copie /work/src/<dépôt> vers /build/<dépôt> (sans .git ; les build/ sont conservés).
+# Copies /work/src/<repo> to /build/<repo> (without .git; the build/ directories are kept).
 sync_src() {
   rsync -a --delete --exclude .git --exclude build/ "$SRC/$1/" "$B/$1/"
 }
 
-# Version depuis un VERSION.cmake (MAJOR.MINOR.PATCH).
+# Version from a VERSION.cmake (MAJOR.MINOR.PATCH).
 cmake_version() {
   local f=$1
   local ma mi pa
@@ -65,7 +65,7 @@ cmake_version() {
   echo "$ma.$mi.$pa"
 }
 
-# Construction CMake hors source dans <dir>/build, installation dans $STAGE/<pkg>.
+# Out-of-source CMake build in <dir>/build, installed into $STAGE/<pkg>.
 cmake_build() {
   local dir=$1 pkg=$2; shift 2
   mkdir -p "$dir/build"
@@ -76,7 +76,7 @@ cmake_build() {
     make install DESTDIR="$STAGE/$pkg" )
 }
 
-# Liste des fichiers ELF d'une arborescence.
+# Lists the ELF files of a tree.
 elf_files() {
   find "$1" -type f ! -path '*/DEBIAN/*' -print0 |
     while IFS= read -r -d '' f; do
@@ -84,7 +84,7 @@ elf_files() {
     done
 }
 
-# Licence et origine de chaque paquet (fichier copyright)
+# License and origin of each package (copyright file)
 declare -A PKG_LICENSE=(
   [libyui-deb12]="LGPL-2.1-only OR LGPL-3.0-only|https://github.com/libyui/libyui"
   [libyui-ncurses-deb12]="LGPL-2.1-only OR LGPL-3.0-only|https://github.com/libyui/libyui"
@@ -95,14 +95,14 @@ declare -A PKG_LICENSE=(
   [yast2-ruby-bindings-deb12]="GPL-2.0-only|https://github.com/yast/yast-ruby-bindings"
   [yast2-deb12]="GPL-2.0-only|https://github.com/yast/yast-yast2"
   [yast2-network-deb12]="GPL-2.0-only|https://github.com/yast/yast-network"
-  [yast2-storage-compat-deb12]="GPL-2.0-only|port Debian 12 de YaST (compat/y2storage)"
+  [yast2-storage-compat-deb12]="GPL-2.0-only|YaST Debian 12 port (compat/y2storage)"
   [ruby-cfa-deb12]="LGPL-3.0-only|https://rubygems.org/gems/cfa"
   [ruby-cheetah-deb12]="MIT|https://rubygems.org/gems/cheetah"
   [ruby-abstract-method-deb12]="MIT|https://rubygems.org/gems/abstract_method"
 )
 
-# Finition d'un paquet (règles Debian, vérifiées par lintian) : binaires allégés,
-# droits, pages de manuel compressées, copyright et changelog, sans fichiers git
+# Finishing of a package (Debian rules, checked by lintian): stripped binaries,
+# permissions, compressed man pages, copyright and changelog, no git files
 tidy_package() {
   local pkg=$1 ver=$2 root=$STAGE/$1
   local doc=$root/usr/share/doc/$pkg f
@@ -115,7 +115,7 @@ tidy_package() {
       *) strip --strip-unneeded --remove-section=.comment --remove-section=.note "$f" ;;
     esac
   done < <(elf_files "$root")
-  # exécutable mais ni ELF ni script : bit x retiré
+  # executable but neither ELF nor script: x bit removed
   find "$root" -type f -perm /111 ! -path '*/DEBIAN/*' -print0 |
     while IFS= read -r -d '' f; do
       [ "$(head -c2 "$f")" = "#!" ] && continue
@@ -125,7 +125,7 @@ tidy_package() {
   find "$root" -type f ! -path '*/DEBIAN/*' -perm 0444 -exec chmod 0644 {} +
   if [ -d "$root/usr/share/man" ]; then
     find "$root/usr/share/man" -type f ! -name '*.gz' -exec gzip -9n {} +
-    # liens vers une page compressée : yast.8 -> yast2.8 devient yast.8.gz -> yast2.8.gz
+    # links to a compressed page: yast.8 -> yast2.8 becomes yast.8.gz -> yast2.8.gz
     find "$root/usr/share/man" -type l ! -name '*.gz' -print0 |
       while IFS= read -r -d '' f; do
         local target; target=$(readlink "$f")
@@ -155,17 +155,17 @@ tidy_package() {
   {
     echo "$pkg ($ver) bookworm; urgency=medium"
     echo
-    echo "  * Port Debian 12 de la branche SUSE $BRANCH (voir PORTING.md)."
+    echo "  * Debian 12 port of the SUSE $BRANCH branch (see PORTING.md)."
     echo
     echo " -- $MAINT  $(date -R -d "@${SOURCE_DATE_EPOCH:-$(date +%s)}")"
   } | gzip -9n > "$doc/changelog.gz"
   chmod 0644 "$doc/copyright" "$doc/changelog.gz"
 }
 
-# make_deb <paquet> <version> <description> [<Depends supplémentaires>]
-# - Depends calculés par dpkg-shlibdeps + dépendances explicites
-# - fichier DEBIAN/shlibs généré pour les bibliothèques à SONAME
-# - trigger ldconfig
+# make_deb <package> <version> <description> [<extra Depends>]
+# - Depends computed by dpkg-shlibdeps + explicit dependencies
+# - DEBIAN/shlibs file generated for the libraries with a SONAME
+# - ldconfig trigger
 make_deb() {
   local pkg=$1 ver=$2 desc=$3 extra=${4:-}
   local root=$STAGE/$pkg
@@ -179,14 +179,14 @@ make_deb() {
     local tmp; tmp=$(mktemp -d)
     mkdir "$tmp/debian"
     printf 'Source: %s\n\nPackage: %s\nArchitecture: any\n' "$pkg" "$pkg" > "$tmp/debian/control"
-    # bibliothèques privées du paquet lui-même
+    # private libraries of the package itself
     local libdirs=()
     while IFS= read -r d; do libdirs+=("-l$d"); done < <(printf '%s\n' "${elfs[@]}" | xargs -n1 dirname | sort -u)
     shdeps=$(cd "$tmp" && dpkg-shlibdeps -O --ignore-missing-info "${libdirs[@]}" -e"${elfs[@]}" |
              sed -n 's/^shlibs:Depends=//p')
     rm -rf "$tmp"
 
-    # shlibs : "<nom> <soversion> <paquet> (>= <version>)"
+    # shlibs: "<name> <soversion> <package> (>= <version>)"
     : > "$root/DEBIAN/shlibs"
     for f in "${elfs[@]}"; do
       local so
@@ -199,7 +199,7 @@ make_deb() {
     echo "activate-noawait ldconfig" > "$root/DEBIAN/triggers"
   fi
 
-  # dépendances explicites d'abord : elles priment sur celles de dpkg-shlibdeps pour un même paquet
+  # explicit dependencies first: they win over those of dpkg-shlibdeps for the same package
   local depends
   depends=$(printf '%s\n' "$extra" "$shdeps" | tr ',' '\n' | sed 's/^ *//;s/ *$//' | grep -v '^$' |
             grep -v "^$pkg\b" | awk '!seen[$1]++' | paste -sd, - | sed 's/,/, /g' || true)
@@ -214,27 +214,27 @@ make_deb() {
     echo "Section: admin"
     echo "Priority: optional"
     echo "Description: $desc"
-    echo " Port Debian 12 de la branche SUSE $BRANCH (voir PORTING.md)."
+    echo " Debian 12 port of the SUSE $BRANCH branch (see PORTING.md)."
   } > "$root/DEBIAN/control"
 
   dpkg-deb --root-owner-group --build "$root" "$deb" >/dev/null
-  log "paquet : $deb"
+  log "package: $deb"
   dpkg-deb -f "$deb" Package Version Depends
 }
 
-# Version depuis package/*.spec (dépôts YaST).
+# Version from package/*.spec (YaST repositories).
 spec_version() {
   sed -nE 's/^Version:[[:space:]]+([^[:space:]]+).*/\1/p' "$1"/package/*.spec | head -1
 }
 
-# Construction autotools YaST dans /build/<dépôt> (en place : y2automake ne gère pas VPATH),
-# installation dans $STAGE/<pkg>. Les fichiers générés sont conservés entre deux appels.
+# YaST autotools build in /build/<repo> (in place: y2automake does not handle VPATH),
+# installed into $STAGE/<pkg>. Generated files are kept between two runs.
 autotools_build() {
   local dir=$1 pkg=$2; shift 2
   ( cd "$dir"
     if [ ! -x configure ]; then
       if [ -x build-tools/scripts/y2autoconf ]; then
-        make -f Makefile.cvs all          # yast-devtools s'amorce avec ses propres scripts
+        make -f Makefile.cvs all          # yast-devtools bootstraps with its own scripts
       else
         y2tool y2autoconf
         y2tool y2automake
@@ -249,7 +249,7 @@ autotools_build() {
     make install DESTDIR="$STAGE/$pkg" )
 }
 
-# Copie sans --delete (garde configure, Makefile, *.o générés en place).
+# Copy without --delete (keeps configure, Makefile, generated *.o in place).
 sync_src_keep() {
   rsync -a --exclude .git "$SRC/$1/" "$B/$1/"
 }
@@ -259,11 +259,11 @@ install_deb() {
 }
 
 # --------------------------------------------------------------------------
-# Étapes
+# Steps
 # --------------------------------------------------------------------------
 
 step_deps() {
-  log "apt : dépendances de build"
+  log "apt: build dependencies"
   apt-get update -qq
   apt-get install -y --no-install-recommends \
     build-essential cmake pkg-config file rsync dpkg-dev git ca-certificates \
@@ -275,16 +275,16 @@ step_deps() {
     augeas-lenses augeas-tools libaugeas-dev hwinfo libhd-dev \
     locales tmux
 
-  log "locale C.UTF-8 / fr_FR.UTF-8 (ncurses a besoin d'UTF-8)"
+  log "locales C.UTF-8 / fr_FR.UTF-8 (ncurses needs UTF-8)"
   sed -i 's/^# *\(fr_FR.UTF-8\)/\1/' /etc/locale.gen
   locale-gen
 
-  log "gems absentes de Debian 12"
+  log "gems missing from Debian 12"
   gem install --no-document cfa cheetah abstract_method yast-rake packaging_rake_tasks
   gem list --local | grep -E '^(cfa|cheetah|abstract_method|yast-rake|packaging_rake_tasks|ruby-augeas|fast_gettext) ' \
     | tee "$LOGS/gems-versions.txt"
 
-  log "dépôts complémentaires"
+  log "extra repositories"
   local r
   for r in yast/yast-hardware-detection; do
     local name=${r#*/}
@@ -299,21 +299,21 @@ step_deps() {
 step_libyui() {
   sync_src libyui
   local ver; ver=$(cmake_version "$B/libyui/VERSION.cmake")$DEBREV
-  # WERROR=OFF : GCC 12 émet des avertissements inconnus de GCC 7 (SLE 15) -> ne pas casser le build
+  # WERROR=OFF: GCC 12 emits warnings unknown to GCC 7 (SLE 15) -> do not break the build
   cmake_build "$B/libyui/libyui" libyui-deb12 \
     -DWERROR=OFF -DBUILD_EXAMPLES=OFF -DBUILD_DOC=OFF
-  make_deb libyui-deb12 "$ver" "libyui - bibliothèque d'interface YaST (cœur, en-têtes inclus)"
+  make_deb libyui-deb12 "$ver" "libyui - YaST user interface library (core, headers included)"
   install_deb "$DEBS/libyui-deb12_${ver}_amd64.deb"
 }
 
 step_libyui-ncurses() {
   sync_src libyui
   local ver; ver=$(cmake_version "$B/libyui/VERSION.cmake")$DEBREV
-  # libyui-ncurses compile contre ../../libyui/build/src : libyui doit être construit dans /build
-  [ -d "$B/libyui/libyui/build/src" ] || { echo "Lancer d'abord l'étape libyui"; exit 1; }
+  # libyui-ncurses compiles against ../../libyui/build/src: libyui must be built in /build
+  [ -d "$B/libyui/libyui/build/src" ] || { echo "Run the libyui step first"; exit 1; }
   cmake_build "$B/libyui/libyui-ncurses" libyui-ncurses-deb12 \
     -DWERROR=OFF -DBUILD_DOC=OFF
-  make_deb libyui-ncurses-deb12 "$ver" "libyui - backend ncurses (mode texte)" \
+  make_deb libyui-ncurses-deb12 "$ver" "libyui - ncurses backend (text mode)" \
     "libyui-deb12 (= $ver)"
   install_deb "$DEBS/libyui-ncurses-deb12_${ver}_amd64.deb"
 }
@@ -322,7 +322,7 @@ step_devtools() {
   sync_src_keep yast-devtools
   local ver; ver=$(spec_version "$B/yast-devtools")$DEBREV
   autotools_build "$B/yast-devtools" yast2-devtools-deb12
-  make_deb yast2-devtools-deb12 "$ver" "YaST - outils de développement (y2tool, macros autotools/CMake)" \
+  make_deb yast2-devtools-deb12 "$ver" "YaST - development tools (y2tool, autotools/CMake macros)" \
     "autoconf, automake, libtool, pkg-config, gettext, perl, libxml-writer-perl"
   install_deb "$DEBS/yast2-devtools-deb12_${ver}_amd64.deb"
 }
@@ -330,9 +330,9 @@ step_devtools() {
 step_core() {
   sync_src_keep yast-core
   local ver; ver=$(spec_version "$B/yast-core")$DEBREV
-  command -v y2tool >/dev/null || { echo "Lancer d'abord l'étape devtools"; exit 1; }
+  command -v y2tool >/dev/null || { echo "Run the devtools step first"; exit 1; }
   autotools_build "$B/yast-core" yast2-core-deb12
-  make_deb yast2-core-deb12 "$ver" "YaST - cœur (interpréteur YCP, WFM, agents SCR, en-têtes inclus)" \
+  make_deb yast2-core-deb12 "$ver" "YaST - core (YCP interpreter, WFM, SCR agents, headers included)" \
     "perl, ruby"
   install_deb "$DEBS/yast2-core-deb12_${ver}_amd64.deb"
 }
@@ -341,7 +341,7 @@ step_ycp-ui-bindings() {
   sync_src_keep yast-ycp-ui-bindings
   local ver; ver=$(spec_version "$B/yast-ycp-ui-bindings")$DEBREV
   autotools_build "$B/yast-ycp-ui-bindings" yast2-ycp-ui-bindings-deb12
-  make_deb yast2-ycp-ui-bindings-deb12 "$ver" "YaST - liaison entre l'interpréteur YaST et libyui (en-têtes inclus)" \
+  make_deb yast2-ycp-ui-bindings-deb12 "$ver" "YaST - bridge between the YaST interpreter and libyui (headers included)" \
     "yast2-core-deb12, libyui-deb12"
   install_deb "$DEBS/yast2-ycp-ui-bindings-deb12_${ver}_amd64.deb"
 }
@@ -349,13 +349,13 @@ step_ycp-ui-bindings() {
 step_ruby-bindings() {
   sync_src yast-ruby-bindings
   local ver; ver=$(spec_version "$B/yast-ruby-bindings")$DEBREV
-  # -DLIB=lib : comme le .spec SUSE (-DLIB=%{_lib}) ; YastCommon.cmake choisirait lib64 sinon.
-  # CMAKE_MODULE_PATH : FindYast.cmake est installé par devtools dans /usr/share/cmake/Modules,
-  # qui est le CMAKE_ROOT de SUSE mais pas celui de Debian (/usr/share/cmake-3.25).
+  # -DLIB=lib: like the SUSE .spec (-DLIB=%{_lib}); YastCommon.cmake would choose lib64 otherwise.
+  # CMAKE_MODULE_PATH: FindYast.cmake is installed by devtools in /usr/share/cmake/Modules,
+  # which is SUSE's CMAKE_ROOT but not Debian's (/usr/share/cmake-3.25).
   cmake_build "$B/yast-ruby-bindings" yast2-ruby-bindings-deb12 \
     -DLIB=lib -DCMAKE_SKIP_RPATH=1 \
     -DCMAKE_MODULE_PATH="$B/yast-ruby-bindings/cmake/modules;/usr/share/cmake/Modules"
-  make_deb yast2-ruby-bindings-deb12 "$ver" "YaST - intégration Ruby (modules Yast::, y2start)" \
+  make_deb yast2-ruby-bindings-deb12 "$ver" "YaST - Ruby integration (Yast:: modules, y2start)" \
     "ruby, ruby3.1, ruby-fast-gettext, yast2-core-deb12, yast2-ycp-ui-bindings-deb12"
   install_deb "$DEBS/yast2-ruby-bindings-deb12_${ver}_amd64.deb"
 }
@@ -364,7 +364,7 @@ step_hardware-detection() {
   sync_src_keep yast-hardware-detection
   local ver; ver=$(spec_version "$B/yast-hardware-detection")$DEBREV
   autotools_build "$B/yast-hardware-detection" yast2-hardware-detection-deb12
-  make_deb yast2-hardware-detection-deb12 "$ver" "YaST - agent SCR .probe (détection matérielle via libhd/hwinfo)" \
+  make_deb yast2-hardware-detection-deb12 "$ver" "YaST - .probe SCR agent (hardware detection with libhd/hwinfo)" \
     "yast2-core-deb12, hwinfo"
   install_deb "$DEBS/yast2-hardware-detection-deb12_${ver}_amd64.deb"
 }
@@ -373,15 +373,15 @@ step_yast2() {
   sync_src yast-yast2
   local ver; ver=$(spec_version "$B/yast-yast2")$DEBREV
   rm -rf "${STAGE:?}/yast2-deb12"
-  # répertoires créés par le %install du .spec SUSE
+  # directories created by the %install of the SUSE .spec
   local d
   for d in usr/share/YaST2/{clients,desktop,images,locale,modules,scrconf,data,include,lib,schema/control/rnc,schema/autoyast/rnc} \
            usr/lib/YaST2/bin var/lib/YaST2/hooks var/log/YaST2 etc/YaST2; do
     mkdir -p "$STAGE/yast2-deb12/$d"
   done
   ( cd "$B/yast-yast2" && rake install DESTDIR="$STAGE/yast2-deb12" )
-  # Pas de liens /sbin/yast* : Debian 12 a /usr fusionné (/sbin -> /usr/sbin).
-  # Purge : journaux et données d'exécution de YaST retirés (règle Debian 10.8)
+  # No /sbin/yast* links: Debian 12 has a merged /usr (/sbin -> /usr/sbin).
+  # Purge: YaST logs and run-time data removed (Debian policy 10.8)
   mkdir -p "$STAGE/yast2-deb12/DEBIAN"
   cat > "$STAGE/yast2-deb12/DEBIAN/postrm" <<'EOS'
 #!/bin/sh
@@ -391,14 +391,14 @@ if [ "$1" = purge ]; then
 fi
 EOS
   chmod 0755 "$STAGE/yast2-deb12/DEBIAN/postrm"
-  make_deb yast2-deb12 "$ver" "YaST - bibliothèque yast2 (modules communs, scripts yast/yast2)" \
+  make_deb yast2-deb12 "$ver" "YaST - yast2 library (common modules, yast/yast2 scripts)" \
     "yast2-ruby-bindings-deb12, yast2-ycp-ui-bindings-deb12, yast2-hardware-detection-deb12, libyui-ncurses-deb12, ruby-abstract-method-deb12, ruby-cheetah-deb12, ruby-cfa-deb12, augeas-lenses, ruby-augeas, ruby-nokogiri, ruby-simpleidn, gpg"
   install_deb "$DEBS/yast2-deb12_${ver}_amd64.deb"
 }
 
-# Gems Ruby absentes de Debian 12 (installées par "gem install" à l'étape deps) :
-# emballées en .deb pour qu'"apt install" suffise sur une machine neuve.
-# gem_deb <gem> <paquet> <description> [<Depends>]
+# Ruby gems missing from Debian 12 (installed by "gem install" in the deps step):
+# packaged as .deb so that "apt install" is enough on a fresh machine.
+# gem_deb <gem> <package> <description> [<Depends>]
 gem_deb() {
   local gem=$1 pkg=$2 desc=$3 deps=${4:-ruby}
   local dir ver vendor
@@ -408,8 +408,8 @@ gem_deb() {
   rm -rf "${STAGE:?}/$pkg"
   mkdir -p "$STAGE/$pkg$vendor" "$STAGE/$pkg/usr/share/doc/$pkg"
   cp -r "$dir/lib/." "$STAGE/$pkg$vendor/"
-  # VERSION = File.read(".../VERSION") : le fichier VERSION est à la racine de la gem,
-  # hors de lib/ -> version écrite en dur (comme gem2deb)
+  # VERSION = File.read(".../VERSION"): the VERSION file is at the root of the gem,
+  # outside lib/ -> version hardcoded (like gem2deb)
   local gver; gver=$(ruby -e "print Gem::Specification.find_by_name('$gem').version")
   { grep -rlE 'VERSION = File\.read\(' "$STAGE/$pkg$vendor" || true; } | xargs -r sed -i -E \
     "s/VERSION = File\.read\(.*\)\.strip/VERSION = \"$gver\"/"
@@ -423,10 +423,10 @@ gem_deb() {
 }
 
 step_gems() {
-  gem_deb abstract_method ruby-abstract-method-deb12 "Ruby - gem abstract_method (méthodes abstraites, utilisée par YaST)"
-  gem_deb cheetah ruby-cheetah-deb12 "Ruby - gem cheetah (exécution de commandes, utilisée par YaST)" \
+  gem_deb abstract_method ruby-abstract-method-deb12 "Ruby - abstract_method gem (abstract methods, used by YaST)"
+  gem_deb cheetah ruby-cheetah-deb12 "Ruby - cheetah gem (command execution, used by YaST)" \
     "ruby, ruby-abstract-method-deb12"
-  gem_deb cfa ruby-cfa-deb12 "Ruby - gem cfa (modèles de fichiers de configuration via Augeas, utilisée par YaST)" \
+  gem_deb cfa ruby-cfa-deb12 "Ruby - cfa gem (configuration file models through Augeas, used by YaST)" \
     "ruby, ruby-augeas"
 }
 
@@ -435,7 +435,7 @@ step_storage-compat() {
   local vendor; vendor=$(ruby -rrbconfig -e 'print RbConfig::CONFIG["vendorlibdir"]')
   rm -rf "${STAGE:?}/$pkg"
   install -D -m 644 "$WORK/compat/y2storage/lib/y2storage.rb" "$STAGE/$pkg$vendor/y2storage.rb"
-  make_deb "$pkg" "$ver" "YaST - remplacement minimal de yast2-storage-ng (racine réseau ou non)" \
+  make_deb "$pkg" "$ver" "YaST - minimal stand-in for yast2-storage-ng (network root or not)" \
     "ruby"
   install_deb "$DEBS/${pkg}_${ver}_amd64.deb"
 }
@@ -445,20 +445,20 @@ step_network() {
   local ver; ver=$(spec_version "$B/yast-network")$DEBREV
   rm -rf "${STAGE:?}/yast2-network-deb12"
   ( cd "$B/yast-network" && rake install DESTDIR="$STAGE/yast2-network-deb12" )
-  make_deb yast2-network-deb12 "$ver" "YaST - configuration du réseau" \
+  make_deb yast2-network-deb12 "$ver" "YaST - network configuration" \
     "yast2-deb12, yast2-storage-compat-deb12, augeas-lenses, hwinfo, iproute2, ifupdown, ethtool"
   install_deb "$DEBS/yast2-network-deb12_${ver}_amd64.deb"
 }
 
-# Tests rspec du backend ifupdown (dans l'arbre de build, sans installation)
+# rspec tests of the ifupdown and NetworkManager backends (in the build tree, without installing)
 step_network-test() {
   sync_src yast-network
-  # test_helper.rb force LANG=en_US.UTF-8
+  # test_helper.rb forces LANG=en_US.UTF-8
   if ! locale -a 2>/dev/null | grep -qi '^en_US.utf8$'; then
     sed -i 's/^# *\(en_US.UTF-8\)/\1/' /etc/locale.gen
     locale-gen
   fi
-  # les tests YaST s'appellent *_test.rb (rspec ne cherche que *_spec.rb par défaut)
+  # YaST tests are named *_test.rb (rspec only looks for *_spec.rb by default)
   ( cd "$B/yast-network" && rspec --format documentation test/y2network/ifupdown/*_test.rb test/y2network/backends/ifupdown_test.rb \
       test/y2network/network_manager/*_test.rb test/y2network/network_manager/connection_config_writers/*_test.rb )
 }
@@ -473,7 +473,7 @@ step_smoke() {
     size = Yast::SCR.Read(Yast::Path.new(".target.size"), "/etc/hostname")
     puts "SCR .target.size        : #{size}"
     cards = Yast::SCR.Read(Yast::Path.new(".probe.netcard")) || []
-    puts "SCR .probe.netcard      : #{cards.size} carte(s)"
+    puts "SCR .probe.netcard      : #{cards.size} card(s)"
     cards.each { |c| puts "   - #{c["dev_name"]} #{c["model"]}" }
   '
 }
@@ -482,17 +482,17 @@ step_smoke() {
 
 [ $# -gt 0 ] || { sed -n '2,21p' "$0"; exit 1; }
 for s in "$@"; do
-  declare -F "step_$s" >/dev/null || { echo "Étape inconnue : $s"; exit 1; }
+  declare -F "step_$s" >/dev/null || { echo "Unknown step: $s"; exit 1; }
 done
 for s in "$@"; do
-  log "=============== étape $s ==============="
+  log "=============== step $s ==============="
   set +e
   ( set -e; "step_$s" ) 2>&1 | tee "$LOGS/build-$s.log"
   rc=${PIPESTATUS[0]}
   set -e
   if [ "$rc" -ne 0 ]; then
-    echo "!!! étape $s en échec (code $rc) — voir $LOGS/build-$s.log"
+    echo "!!! step $s failed (code $rc) — see $LOGS/build-$s.log"
     exit "$rc"
   fi
-  echo "=== étape $s : OK ==="
+  echo "=== step $s: OK ==="
 done

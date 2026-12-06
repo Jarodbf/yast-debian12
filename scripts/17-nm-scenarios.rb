@@ -1,18 +1,18 @@
-# Scénarios du backend NetworkManager (Debian) : YaST lit et écrit les profils
-# NetworkManager et les applique avec nmcli.
+# Scenarios of the NetworkManager backend (Debian): YaST reads and writes the
+# NetworkManager profiles and applies them with nmcli.
 #
-# Seules des interfaces de test (dummy, pont, VLAN) et un profil Wi-Fi jamais
-# activé sont créés ; le profil de la connexion d'accès (SSH) est protégé :
-# son empreinte et la passerelle sont vérifiées après chaque scénario.
+# Only test interfaces (dummy, bridge, VLAN) and a Wi-Fi profile that is never
+# activated are created; the profile of the access connection (SSH) is protected:
+# its fingerprint and the gateway are checked after each scenario.
 #
-#   PROTECT=<interface SSH> GW=<passerelle> ruby 17-nm-scenarios.rb <scénario>
+#   PROTECT=<SSH interface> GW=<gateway> ruby 17-nm-scenarios.rb <scenario>
 #
-# Scénarios : status noop dummy dummy-edit dummy-manual bridge vlan wifi dns undns
-#             routes unroutes (après dummy) dhcp undhcp cleanup
+# Scenarios: status noop dummy dummy-edit dummy-manual bridge vlan wifi dns undns
+#            routes unroutes (after dummy) dhcp undhcp cleanup
 #
-# dhcp : paire veth eth9 <-> eth9p (espace de noms yastdhcp, dnsmasq 10.88.0.0/24) ; les
-# options DHCP de YaST sont globales : elles s'appliquent aussi aux autres connexions DHCP
-# (le Wi-Fi par exemple) jusqu'à undhcp.
+# dhcp: veth pair eth9 <-> eth9p (namespace yastdhcp, dnsmasq 10.88.0.0/24); YaST's
+# DHCP options are global: they also apply to the other DHCP connections
+# (the Wi-Fi for example) until undhcp.
 require "yast"
 require "digest"
 require "y2network/config"

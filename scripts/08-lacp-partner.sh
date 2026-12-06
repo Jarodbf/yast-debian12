@@ -1,12 +1,12 @@
 #!/bin/bash
-# Étape 6 — partenaire LACP pour tester un bond 802.3ad configuré par YaST.
+# Step 6 — LACP partner to test an 802.3ad bond configured by YaST.
 #
-# Joue le rôle du switch : les cartes enp0s16 (réseau interne lacp-a) et
-# enp0s17 (lacp-b) sont déplacées dans l'espace de noms réseau "lacppeer" et
-# agrégées en 802.3ad (bondp, 192.168.70.2/24). En face, YaST configure bond1
-# avec enp0s9 (lacp-a) et enp0s10 (lacp-b).
-# Les ports sont en mode promiscuité : le réseau interne de VirtualBox ne livre
-# les trames qu'à l'adresse MAC d'origine d'une carte, pas à celle du bond.
+# Acts as the switch: the cards enp0s16 (internal network lacp-a) and
+# enp0s17 (lacp-b) are moved into the "lacppeer" network namespace and
+# aggregated in 802.3ad (bondp, 192.168.70.2/24). On the other side, YaST
+# configures bond1 with enp0s9 (lacp-a) and enp0s10 (lacp-b).
+# The ports are in promiscuous mode: VirtualBox's internal network only delivers
+# frames to the original MAC address of a card, not to the bond's.
 #
 #   bash 08-lacp-partner.sh up|down|status
 NS=lacppeer
@@ -27,12 +27,12 @@ case "$1" in
       ip link set bondp up
       ip addr replace 192.168.70.2/24 dev bondp
     "
-    echo "partenaire LACP prêt : bondp 192.168.70.2/24 ($PORTS)"
+    echo "LACP partner ready: bondp 192.168.70.2/24 ($PORTS)"
     ;;
   down)
-    # supprimer l'espace de noms rend les cartes au système
+    # deleting the namespace gives the cards back to the system
     ip netns del "$NS" 2>/dev/null
-    echo "partenaire LACP arrêté"
+    echo "LACP partner stopped"
     ;;
   status)
     ip netns exec "$NS" cat /proc/net/bonding/bondp

@@ -195,7 +195,7 @@ Known writing limits at this step (several were lifted later, see below):
 - udev rules reloaded only if `udevadm` is installed (missing from Docker images);
 - `Lan.Write` still writes `.sysconfig.windowmanager.KDE_USE_IPV6` (SUSE): harmless failure, logged.
 
-Result (2026-12-02): 78 rspec tests OK; real test `scripts/05-test-ecriture.sh` (yast2 lan in an isolated
+Result (2026-12-02): 78 rspec tests OK; real test `scripts/05-test-write.sh` (yast2 lan in an isolated
 network namespace): route added, eth1 DHCP → static, DNS updated in the stanza and in
 `/etc/resolv.conf`, rest of the files intact; `ifup` run on the changed interface started at boot.
 

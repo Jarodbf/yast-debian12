@@ -1,13 +1,12 @@
 #!/bin/bash
-# Étape 6 — tests réels du DNS et du nom d'hôte de yast2 lan sur la VM Debian 12.
+# Step 6 — real tests of the DNS and host name settings of yast2 lan on the Debian 12 VM.
 #
-# Passe par la vraie ligne de commande (yast dns edit) ; la politique DNS
-# (choix de l'onglet « Modifier la configuration DNS ») est réglée par le code
-# de YaST, comme le fait l'onglet. resolvconf puis systemd-resolved sont
-# installés le temps de leur test, puis retirés. La configuration DNS et le nom
-# d'hôte d'origine sont remis à la fin.
+# Uses the real command line (yast dns edit); the DNS policy (choice of the
+# "Modify DNS Configuration" field) is set by the YaST code, as the tab does.
+# resolvconf then systemd-resolved are installed for their test, then removed.
+# The original DNS configuration and host name are put back at the end.
 #
-#   SRC=/root/yast-network-src/src bash 09-dns-tests.sh   (SRC : sources à tester, facultatif)
+#   SRC=/root/yast-network-src/src bash 09-dns-tests.sh   (SRC: sources to test, optional)
 export LANG=C.UTF-8 TERM=dumb DEBIAN_FRONTEND=noninteractive
 [ -n "$SRC" ] && export Y2DIR="$SRC"
 BACKUP=/root/dns-backup-$(date +%H%M%S)
@@ -41,57 +40,57 @@ mkdir -p "$BACKUP"
 cp -a /etc/resolv.conf /etc/hostname /etc/hosts "$BACKUP/"
 [ -f "$POLICY_FILE" ] && cp -a "$POLICY_FILE" "$BACKUP/"
 servers=$(awk '/^nameserver/ {print $2; exit}' /etc/resolv.conf)
-echo "sauvegarde dans $BACKUP ; premier serveur DNS : $servers"
+echo "backup in $BACKUP; first DNS server: $servers"
 
-echo "===== Politique par défaut, /etc/resolv.conf simple"
+echo "===== Default policy, plain /etc/resolv.conf"
 set_policy auto
 yast_dns nameserver1="$servers" nameserver2=9.9.9.9
-check "9.9.9.9 écrit dans /etc/resolv.conf" grep -q '^nameserver 9.9.9.9' /etc/resolv.conf
-check "premier serveur conservé" grep -q "^nameserver $servers" /etc/resolv.conf
-check "le DNS fonctionne" dns_works
+check "9.9.9.9 written to /etc/resolv.conf" grep -q '^nameserver 9.9.9.9' /etc/resolv.conf
+check "first server kept" grep -q "^nameserver $servers" /etc/resolv.conf
+check "DNS works" dns_works
 
-echo "===== Seulement manuellement"
+echo "===== Only manually"
 set_policy ""
-check "choix enregistré (DNS_POLICY=\"\")" grep -q '^DNS_POLICY=""' "$POLICY_FILE"
+check "choice saved (DNS_POLICY=\"\")" grep -q '^DNS_POLICY=""' "$POLICY_FILE"
 cp /etc/resolv.conf /tmp/resolv.before
 yast_dns nameserver3=8.8.8.8
-check "yast dns edit ne touche pas /etc/resolv.conf" cmp -s /tmp/resolv.before /etc/resolv.conf
-check "aucune option dns-* ajoutée" sh -c "! grep -rq 'dns-nameservers' /etc/network/interfaces /etc/network/interfaces.d"
+check "yast dns edit does not touch /etc/resolv.conf" cmp -s /tmp/resolv.before /etc/resolv.conf
+check "no dns-* option added" sh -c "! grep -rq 'dns-nameservers' /etc/network/interfaces /etc/network/interfaces.d"
 
-echo "===== Nom d'hôte"
+echo "===== Host name"
 old_hostname=$(cat /etc/hostname)
 yast_dns hostname=deb12-yast-test
 check "/etc/hostname = deb12-yast-test" grep -qx 'deb12-yast-test' /etc/hostname
 check "hostname = deb12-yast-test" sh -c '[ "$(hostname)" = deb12-yast-test ]'
 yast_dns hostname="$old_hostname"
-check "nom d'hôte remis ($old_hostname)" sh -c "[ \"\$(hostname)\" = \"$old_hostname\" ] && grep -qx \"$old_hostname\" /etc/hostname"
+check "host name restored ($old_hostname)" sh -c "[ \"\$(hostname)\" = \"$old_hostname\" ] && grep -qx \"$old_hostname\" /etc/hostname"
 
-echo "===== resolvconf (politique par défaut)"
+echo "===== resolvconf (default policy)"
 set_policy auto
 apt-get install -y -q resolvconf >/dev/null 2>&1
-check "resolvconf installé, /etc/resolv.conf en lien" test -L /etc/resolv.conf
+check "resolvconf installed, /etc/resolv.conf is a link" test -L /etc/resolv.conf
 yast_dns nameserver1="$servers" nameserver2=9.9.9.9
-check "dns-nameservers écrit dans un bloc iface" grep -rq 'dns-nameservers .*9.9.9.9' /etc/network/interfaces /etc/network/interfaces.d
-check "9.9.9.9 dans le resolv.conf généré" grep -q '^nameserver 9.9.9.9' /etc/resolv.conf
-check "le DNS fonctionne" dns_works
+check "dns-nameservers written in an iface stanza" grep -rq 'dns-nameservers .*9.9.9.9' /etc/network/interfaces /etc/network/interfaces.d
+check "9.9.9.9 in the generated resolv.conf" grep -q '^nameserver 9.9.9.9' /etc/resolv.conf
+check "DNS works" dns_works
 apt-get purge -y -q resolvconf >/dev/null 2>&1
 drop_dns_options
 restore_resolv_conf
 
-echo "===== systemd-resolved (politique par défaut)"
+echo "===== systemd-resolved (default policy)"
 apt-get install -y -q systemd-resolved >/dev/null 2>&1
-check "systemd-resolved actif, /etc/resolv.conf en lien" sh -c 'systemctl is-active -q systemd-resolved && test -L /etc/resolv.conf'
+check "systemd-resolved active, /etc/resolv.conf is a link" sh -c 'systemctl is-active -q systemd-resolved && test -L /etc/resolv.conf'
 yast_dns nameserver1="$servers" nameserver2=9.9.9.9
-check "fichier /etc/systemd/resolved.conf.d/50-yast.conf écrit" grep -q '^DNS=.*9.9.9.9' /etc/systemd/resolved.conf.d/50-yast.conf
-check "9.9.9.9 vu par resolvectl" sh -c 'resolvectl dns | grep -q 9.9.9.9'
-check "le DNS fonctionne" dns_works
+check "file /etc/systemd/resolved.conf.d/50-yast.conf written" grep -q '^DNS=.*9.9.9.9' /etc/systemd/resolved.conf.d/50-yast.conf
+check "9.9.9.9 seen by resolvectl" sh -c 'resolvectl dns | grep -q 9.9.9.9'
+check "DNS works" dns_works
 apt-get purge -y -q systemd-resolved >/dev/null 2>&1
 rm -f /etc/systemd/resolved.conf.d/50-yast.conf
 restore_resolv_conf
 
-echo "===== Remise en état"
+echo "===== Restore"
 cp -a "$BACKUP/hostname" "$BACKUP/hosts" /etc/
 hostname "$(cat /etc/hostname)"
 if [ -f "$BACKUP/debian-network.conf" ]; then cp -a "$BACKUP/debian-network.conf" "$POLICY_FILE"; else rm -f "$POLICY_FILE"; fi
-check "DNS d'origine fonctionne" dns_works
+check "original DNS works" dns_works
 exit $FAILED
