@@ -35,8 +35,8 @@ STAGE=$B/stage
 DEBS=$WORK/debs
 LOGS=$WORK/logs
 BRANCH=SLE-15-SP6
-DEBREV="~deb12+4"            # Debian version suffix of our packages
-MAINT="YaST Debian 12 port <root@localhost>"
+DEBREV="~deb12+5"            # Debian version suffix of our packages
+MAINT="Jarod Boulanger-Flémal <admin@oui6.be>"
 JOBS=$(nproc)
 
 export DEBIAN_FRONTEND=noninteractive

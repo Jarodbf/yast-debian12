@@ -468,7 +468,7 @@ Package revision raised to `~deb12+2`. New common finishing step (`tidy_package`
   util-linux);
 - `yast2-deb12`: `postrm` script removing `/var/log/YaST2` and `/var/lib/YaST2` on purge.
 
-Still reported by lintian, harmless: maintainer address `root@localhost`, `RUNPATH`
+Still reported by lintian, harmless: `RUNPATH`
 `/usr/lib/YaST2/plugin` (YaST plugins), `.la` files (plugin loading), package names
 different from the SONAMEs.
 
@@ -529,6 +529,11 @@ Fix: on Debian, only default routes without interface or on the edited interface
 removed; no question when there is none. SUSE behaviour unchanged. New test
 `test/lan_address_include_test.rb` (5 examples), added to `network-test` (336 examples, 0 failures).
 Packages `~deb12+4`: VM upgrade `+3` → `+4` all PASS (network unchanged), PC upgrade (profiles unchanged).
+
+### Maintainer (2026-12-06, `~deb12+5`)
+`Maintainer:` field and changelog signature: `Jarod Boulanger-Flémal <admin@oui6.be>` (was
+`root@localhost`, reported by lintian). Rebuild `~deb12+5`: 336 rspec examples, 0 failures; VM upgrade
+all PASS; PC upgrade with profiles unchanged.
 
 ### YaST libraries (autotools)
 `y2tool get-lib` returns `lib` on Debian: the YaST libraries go to `/usr/lib`
