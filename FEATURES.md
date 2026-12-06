@@ -1,191 +1,195 @@
-# yast2 lan sur Debian 12 — inventaire des fonctions
+# yast2 lan on Debian 12 — feature inventory
 
-Objectif : toutes les fonctions réseau du YaST de SUSE (SLE 15 SP6) disponibles sur Debian 12,
-sans réglage particulier. Inventaire fait le 2026-12-04 à partir du code de yast-network
-(65 widgets, 11 types d'interface, 5 clients en ligne de commande) et vérifié sur la VM Debian 12.
+Goal: every network feature of SUSE's YaST (SLE 15 SP6) available on Debian 12, with no special
+setup. Inventory made on 2026-12-04 from the yast-network code (65 widgets, 11 interface types,
+5 command line clients) and checked on the Debian 12 VM.
 
-Légende :
-- ✅ **VM** : fonctionne, vérifié en réel sur la VM (configuration appliquée, et redémarrage quand c'est indiqué)
-- ✅ **tests** : fonctionne d'après les tests rspec, pas encore vérifié en réel
-- ⚠️ : partiel, ou code présent mais jamais testé sur Debian
-- ❌ : manque, ou mauvais comportement sur Debian — à corriger
-- — : sans objet sur Debian / sur PC
+Legend:
+- ✅ **VM**: works, checked for real on the VM (configuration applied, and reboot when stated)
+- ✅ **PC**: works, checked for real on the physical PC (NetworkManager)
+- ✅ **tests**: works according to the rspec tests, not checked for real yet
+- ⚠️: partial, or code present but never tested on Debian
+- ❌: missing, or wrong behavior on Debian — to fix
+- —: not applicable on Debian / on a PC
 
-## 1. Vue d'ensemble
+## 1. Overview
 
-| Fonction | État | Remarque |
+| Feature | Status | Notes |
 |---|---|---|
-| Liste des cartes (détection hwinfo) | ✅ VM | 6 cartes Intel détectées |
-| Ajouter / modifier / supprimer une interface | ✅ VM | écran `yast2 lan` + scénarios |
-| Installation des paquets nécessaires (fenêtre « These packages need to be installed ») | ✅ VM | parcours complet dans le vrai `yast2 lan` (ncurses) : choix « On Cable Connection », fenêtre de confirmation, [Install], ifplugd installé par apt, configuration écrite et appliquée |
-| Type Ethernet | ✅ VM | statique, DHCP, redémarrage |
-| Type Bond | ✅ VM | active-backup, **LACP 802.3ad réel** (négociation, panne de lien, redémarrage) |
-| Type Bridge | ✅ VM | port + redémarrage |
-| Type VLAN | ✅ VM | 802.1Q id 100 |
-| Type Wi-Fi | ✅ VM | vraie carte USB ; tous les modes de chiffrement (voir § 7) |
-| Type Dummy | ✅ VM | **corrigé** : créée par `pre-up ip link add … type dummy`, supprimée par `post-down` ; conservée au redémarrage |
-| Type TUN / TAP | ✅ VM | **corrigé** : `pre-up ip tuntap add … mode tun/tap user … group …` ; propriétaire et groupe appliqués ; conservée au redémarrage |
-| Type InfiniBand (IPoIB) | ✅ tests | adresse et mode IPoIB écrits ; pas de matériel InfiniBand pour tester en réel |
-| Types s390 (qeth, ctc, lcs, hsi, ficon) | — | mainframe IBM uniquement |
+| List of the network cards (hwinfo detection) | ✅ VM | 6 Intel cards detected |
+| Add / edit / delete an interface | ✅ VM | `yast2 lan` screen + scenarios |
+| Installation of the needed packages ("These packages need to be installed" window) | ✅ VM | full path in the real `yast2 lan` (ncurses): "On Cable Connection" chosen, confirmation window, [Install], ifplugd installed by apt, configuration written and applied |
+| Ethernet type | ✅ VM | static, DHCP, reboot |
+| Bond type | ✅ VM | active-backup, **real LACP 802.3ad** (negotiation, link failure, reboot) |
+| Bridge type | ✅ VM | port + reboot |
+| VLAN type | ✅ VM | 802.1Q id 100 |
+| Wi-Fi type | ✅ VM | real USB card; every encryption mode (see § 7) |
+| Dummy type | ✅ VM | **fixed**: created by `pre-up ip link add … type dummy`, deleted by `post-down`; kept across reboots |
+| TUN / TAP type | ✅ VM | **fixed**: `pre-up ip tuntap add … mode tun/tap user … group …`; owner and group applied; kept across reboots |
+| InfiniBand type (IPoIB) | ✅ tests | address and IPoIB mode written; no InfiniBand hardware to test for real |
+| s390 types (qeth, ctc, lcs, hsi, ficon) | — | IBM mainframes only |
 
-## 2. Onglet Général
+## 2. General tab
 
-| Fonction | État | Remarque |
+| Feature | Status | Notes |
 |---|---|---|
-| Activation « au démarrage » | ✅ VM | `auto` |
-| Activation « au branchement » (hotplug) | ✅ VM | `allow-hotplug` |
-| Activation « manuelle » | ✅ VM | aucune ligne `auto` |
-| Activation « jamais » (off) | — | pas d'équivalent ifupdown : même résultat que « manuelle » (`ifup` à la main reste possible) |
-| Activation « à la connexion du câble » (ifplugd) + priorité | ✅ VM | **corrigé** : paquet Debian `ifplugd` (installé automatiquement), interface listée dans `INTERFACES` de `/etc/default/ifplugd`, sans ligne `auto` ; câble débranché → interface déconfigurée, rebranché → reconfigurée, tenu au redémarrage ; **priorité** appliquée par le script `/etc/ifplugd/action.d/yast-priority` (seule l'interface câblée de plus haute priorité est configurée, bascule vérifiée dans les deux sens) ; un changement de priorité seul est maintenant vu comme une modification |
-| Activation « sur NFSroot » | — | pas d'équivalent : écrit comme `auto` ; l'interface de la racine NFS n'est jamais arrêtée par YaST (détection `findmnt`) |
-| MTU | ✅ VM | appliqué, tenu au redémarrage ; **corrigé** : retirer le MTU remet 1500 tout de suite (ifupdown ne touche pas au MTU sans option `mtu`) |
-| Zone de pare-feu | ✅ VM | **corrigé** : firewalld (paquet Debian, moteur nftables) ; les zones sont proposées même sans firewalld, qui est alors installé par apt quand une zone est choisie ; zone tenue au redémarrage, retour à la zone par défaut ; changer seulement la zone ne redémarre pas l'interface |
-| Nom de l'interface / renommage udev (MAC ou bus) | ✅ VM | règle MAC dans `70-persistent-net.rules`, bloc renommé ; nouveau nom actif et adressé après redémarrage, puis retour au nom d'origine |
-| Mode IPoIB (connected / datagram) | ✅ tests | **corrigé** : `pre-up echo <mode> > /sys/class/net/$IFACE/mode` (pas d'option ifupdown) ; mode par défaut = pas de ligne |
+| Start "at boot" | ✅ VM | `auto` |
+| Start "on hotplug" | ✅ VM | `allow-hotplug` |
+| Start "manually" | ✅ VM | no `auto` line |
+| Start "never" (off) | — | no ifupdown equivalent: same result as "manually" (`ifup` by hand still works) |
+| Start "on cable connection" (ifplugd) + priority | ✅ VM | **fixed**: Debian `ifplugd` package (installed automatically), interface listed in `INTERFACES` of `/etc/default/ifplugd`, without `auto` line; cable unplugged → interface deconfigured, plugged back → configured again, kept across reboots; **priority** applied by the `/etc/ifplugd/action.d/yast-priority` script (only the cabled interface with the highest priority is configured, switch checked both ways); a priority change alone is now seen as a change |
+| Start "on NFSroot" | — | no equivalent: written as `auto`; the interface of the NFS root is never stopped by YaST (`findmnt` detection) |
+| MTU | ✅ VM | applied, kept across reboots; **fixed**: removing the MTU sets 1500 back at once (ifupdown leaves the MTU alone without `mtu` option) |
+| Firewall zone | ✅ VM | **fixed**: firewalld (Debian package, nftables engine); the zones are offered even without firewalld, which apt then installs when a zone is chosen; zone kept across reboots, back to the default zone; changing only the zone does not restart the interface |
+| Interface name / udev renaming (MAC or bus) | ✅ VM | MAC rule in `70-persistent-net.rules`, stanza renamed; new name active and addressed after reboot, then back to the original name |
+| IPoIB mode (connected / datagram) | ✅ tests | **fixed**: `pre-up echo <mode> > /sys/class/net/$IFACE/mode` (no ifupdown option); default mode = no line |
 
-## 3. Onglet Adresse
+## 3. Address tab
 
-| Fonction | État | Remarque |
+| Feature | Status | Notes |
 |---|---|---|
-| Pas d'adresse (port de bond / bridge) | ✅ VM | `inet manual` |
-| DHCP IPv4 | ✅ VM | bail obtenu, redémarrage, libération du bail |
-| DHCP IPv6 / IPv4+IPv6 | ✅ VM | **corrigé** : écrit `inet6 auto` (SLAAC + DHCPv6 sans état), comme l'installeur Debian ; `inet6 dhcp` faisait échouer `ifup` sans serveur DHCPv6 |
-| Zeroconf / DHCP+Zeroconf (autoip) | ✅ VM | **corrigé** : Zeroconf = `inet ipv4ll` ; DHCP+Zeroconf = `inet ipv4ll` + `inet dhcp` (+ `inet6 auto`) : adresse 169.254.x.x sans serveur DHCP, rendue dès qu'un bail arrive (crochets dhclient d'avahi-autoipd) ; `avahi-autoipd` installé automatiquement |
-| iBFT | — | pas d'équivalent ifupdown : sur Debian, l'interface iBFT est configurée par open-iscsi dans l'initramfs ; écrit comme `manual` (YaST n'y touche pas) |
-| Adresse statique, masque ou préfixe | ✅ VM | |
-| Nom d'hôte associé à l'adresse (`/etc/hosts`) | ✅ VM | **corrigé** : la ligne n'était jamais écrite par l'écrivain ifupdown ; ajoutée, mise à jour, retirée avec l'interface |
-| Adresses supplémentaires (+ libellé `eth0:N`) | ✅ VM | alias `enp0s8:1` actif avec son libellé, tenu au redémarrage, retiré proprement |
-| Adresse distante (point à point) | ✅ tests | `pointopoint` écrit ; pas de lien point à point dans la VM |
-| ID et carte parente du VLAN | ✅ VM | |
+| No address (bond / bridge port) | ✅ VM | `inet manual` |
+| DHCP IPv4 | ✅ VM | lease obtained, reboot, lease released |
+| DHCP IPv6 / IPv4+IPv6 | ✅ VM | **fixed**: writes `inet6 auto` (SLAAC + stateless DHCPv6), like the Debian installer; `inet6 dhcp` made `ifup` fail without a DHCPv6 server |
+| Zeroconf / DHCP+Zeroconf (autoip) | ✅ VM | **fixed**: Zeroconf = `inet ipv4ll`; DHCP+Zeroconf = `inet ipv4ll` + `inet dhcp` (+ `inet6 auto`): 169.254.x.x address without DHCP server, given back as soon as a lease arrives (dhclient hooks of avahi-autoipd); `avahi-autoipd` installed automatically |
+| iBFT | — | no ifupdown equivalent: on Debian, open-iscsi configures the iBFT interface in the initramfs; written as `manual` (YaST leaves it alone) |
+| Static address, netmask or prefix | ✅ VM | |
+| Host name of the address (`/etc/hosts`) | ✅ VM | **fixed**: the line was never written by the ifupdown writer; added, updated, removed with the interface |
+| Additional addresses (+ `eth0:N` label) | ✅ VM | alias `enp0s8:1` active with its label, kept across reboots, removed cleanly |
+| Remote address (point to point) | ✅ tests | `pointopoint` written; no point to point link in the VM |
+| VLAN ID and parent card | ✅ VM | |
 
-## 4. Onglet Matériel
+## 4. Hardware tab
 
-| Fonction | État | Remarque |
+| Feature | Status | Notes |
 |---|---|---|
-| Module noyau et ses options | ✅ VM | **corrigé** : `/etc/modprobe.d/50-yast.conf` ; vider les options retire maintenant la ligne, plus d'accumulation de lignes vides |
-| Options ethtool | ✅ VM | **corrigé** : lignes `pre-up /usr/sbin/ethtool …` (formes SUSE `-K iface …` et `speed … duplex …`, séparées par `;`), appliquées et **conservées au redémarrage** ; paquet `ethtool` installé automatiquement |
-| Bouton « faire clignoter » | ✅ VM | `ethtool -p` (dépendance du paquet yast2-network) |
+| Kernel module and its options | ✅ VM | **fixed**: `/etc/modprobe.d/50-yast.conf`; clearing the options now removes the line, no more piling up of empty lines |
+| ethtool options | ✅ VM | **fixed**: `pre-up /usr/sbin/ethtool …` lines (SUSE forms `-K iface …` and `speed … duplex …`, separated by `;`), applied and **kept across reboots**; `ethtool` package installed automatically |
+| "Blink" button | ✅ VM | `ethtool -p` (dependency of the yast2-network package) |
 
-## 5. Onglets Bond et Bridge
+## 5. Bond and Bridge tabs
 
-| Fonction | État | Remarque |
+| Feature | Status | Notes |
 |---|---|---|
-| Ports du bond | ✅ VM | ports passés « sans adresse » comme sur SUSE |
-| Options du bond (7 modes proposés, texte libre) | ✅ VM | 802.3ad + `lacp_rate`, `xmit_hash_policy`, `miimon` ; active-backup |
-| Paquet `ifenslave` installé automatiquement | ✅ VM | |
-| Ajout / retrait d'un port de bond, `bond-master` | ✅ VM | **corrigé** : ajouté / retiré sur les ports (cas `bond-slaves none`) ; un port virtuel (dummy, VLAN…) porte `bond-master` et `auto` au lieu d'être dans `bond-slaves` (ifenslave ne peut pas rattacher un port qui n'existe pas encore) ; ajout, redémarrage, retrait vérifiés sur un bond de test avec un port dummy |
-| Ports du bridge, STP, délai | ✅ VM | `bridge-utils` installé automatiquement |
+| Bond ports | ✅ VM | ports set to "no address" like on SUSE |
+| Bond options (7 modes offered, free text) | ✅ VM | 802.3ad + `lacp_rate`, `xmit_hash_policy`, `miimon`; active-backup |
+| `ifenslave` package installed automatically | ✅ VM | |
+| Adding / removing a bond port, `bond-master` | ✅ VM | **fixed**: added to / removed from the ports (`bond-slaves none` case); a virtual port (dummy, VLAN…) gets `bond-master` and `auto` instead of being in `bond-slaves` (ifenslave cannot enslave a port that does not exist yet); adding, reboot, removal checked on a test bond with a dummy port |
+| Bridge ports, STP, forward delay | ✅ VM | `bridge-utils` installed automatically |
 
-## 6. Onglet Nom d'hôte / DNS
+## 6. Hostname / DNS tab
 
-| Fonction | État | Remarque |
+| Feature | Status | Notes |
 |---|---|---|
-| Nom d'hôte statique | ✅ VM | `/etc/hostname` + `hostname` (`yast dns edit hostname=…`) |
-| Nom d'hôte fourni par DHCP | ✅ VM | **corrigé** : « non » / « oui : toutes » / « oui : <carte> » ; crochet `/etc/dhcp/dhclient-exit-hooks.d/yast-dhcp-hostname` (dhclient de Debian ne change le nom que s'il vaut `localhost`) ; option active avec ifupdown |
-| « Modifier la configuration DNS » : Seulement manuellement / Politique par défaut / Personnalisée | ✅ VM | **corrigé** : « Seulement manuellement » ne touche à rien ; « par défaut » écrit selon ce qui gère `/etc/resolv.conf` (fichier, resolvconf, systemd-resolved) ; « personnalisée » force l'une de ces 3 méthodes ; choix gardé dans `/etc/YaST2/debian-network.conf` |
-| Serveurs DNS et domaines de recherche | ✅ VM | testé avec un `/etc/resolv.conf` simple, avec resolvconf (`dns-nameservers`) et avec systemd-resolved (`resolvectl`) |
+| Static host name | ✅ VM | `/etc/hostname` + `hostname` (`yast dns edit hostname=…`) |
+| Host name given by DHCP | ✅ VM | **fixed**: "no" / "yes: any" / "yes: <card>"; hook `/etc/dhcp/dhclient-exit-hooks.d/yast-dhcp-hostname` (Debian's dhclient only changes the name when it is `localhost`); option enabled with ifupdown |
+| "Modify DNS configuration": Only Manually / Use Default Policy / Use Custom Policy | ✅ VM | **fixed**: "Only Manually" touches nothing; "default" writes according to what manages `/etc/resolv.conf` (plain file, resolvconf, systemd-resolved); "custom" forces one of these 3 methods; the choice is kept in `/etc/YaST2/debian-network.conf` |
+| DNS servers and search domains | ✅ VM | tested with a plain `/etc/resolv.conf`, with resolvconf (`dns-nameservers`) and with systemd-resolved (`resolvectl`) |
 
 ## 7. Wi-Fi
 
-| Fonction | État | Remarque |
+| Feature | Status | Notes |
 |---|---|---|
 | ESSID | ✅ VM | `wpa-ssid` |
-| WPA-PSK | ✅ VM | connexion réelle à un point d'accès WPA2 (clé USB Realtek), bail DHCP, routeur joignable |
-| Ouvert (sans chiffrement) | ✅ VM | `wpa-key-mgmt NONE` accepté par wpa_supplicant |
-| WEP (clés) | ✅ VM | **corrigé** : `wpa-wep-key0..3` (hexadécimal ou `s:` ASCII), clé par défaut, authentification partagée ; les clés « passphrase » (`h:`) n'existent pas sous wpa_supplicant (signalé) |
-| WPA-EAP (TLS, TTLS, PEAP, identité, certificats) | ✅ VM | **corrigé** : réglages acceptés par wpa_supplicant (`wpa_cli get_network`) ; pas de serveur EAP pour une authentification complète |
-| Mode (géré, ad-hoc, maître) | ✅ VM | **corrigé** : `wpa-mode 1/2` |
-| Réglages experts (canal, débit, point d'accès) | ✅ VM | **corrigé** : canal → `wpa-frequency`, `wpa-bssid`, `wpa-ap-scan` ; débit → `wireless-rate` (wireless-tools) ; l'identifiant réseau (nwid) n'a pas d'équivalent |
-| Recherche des réseaux (bouton Scan) | ✅ VM | `iwlist` (`wireless-tools`, installé automatiquement) : 4 réseaux vus |
+| WPA-PSK | ✅ VM | real connection to a WPA2 access point (Realtek USB dongle), DHCP lease, router reachable |
+| Open (no encryption) | ✅ VM | `wpa-key-mgmt NONE` accepted by wpa_supplicant |
+| WEP (keys) | ✅ VM | **fixed**: `wpa-wep-key0..3` (hexadecimal or ASCII `s:`), default key, shared authentication; "passphrase" keys (`h:`) do not exist with wpa_supplicant (reported) |
+| WPA-EAP (TLS, TTLS, PEAP, identity, certificates) | ✅ VM | **fixed**: settings accepted by wpa_supplicant (`wpa_cli get_network`); no EAP server for a full authentication |
+| Mode (managed, ad-hoc, master) | ✅ VM | **fixed**: `wpa-mode 1/2` |
+| Expert settings (channel, bit rate, access point) | ✅ VM | **fixed**: channel → `wpa-frequency`, `wpa-bssid`, `wpa-ap-scan`; bit rate → `wireless-rate` (wireless-tools); the network id (nwid) has no equivalent |
+| Network scan (Scan button) | ✅ VM | `iwlist` (`wireless-tools`, installed automatically): 4 networks seen |
 
-Carte Wi-Fi dans la VM depuis le 2026-12-05 : clé USB Realtek RTL8188EUS (`wlxd03745665bb5`), pilote
-`rtl8xxxu` du noyau 6.12 de bookworm-backports, contrôleur USB 3.0 de VirtualBox ; détectée par YaST
-(`.probe.netcard`), 4 points d'accès vus par `iw` et `iwlist` (bouton Scan).
+Wi-Fi card in the VM since 2026-12-05: Realtek RTL8188EUS USB dongle (`wlxd03745665bb5`), `rtl8xxxu`
+driver of the 6.12 kernel from bookworm-backports, VirtualBox USB 3.0 controller; detected by YaST
+(`.probe.netcard`), 4 access points seen by `iw` and `iwlist` (Scan button).
 
-## 8. Onglet Routage
+## 8. Routing tab
 
-| Fonction | État | Remarque |
+| Feature | Status | Notes |
 |---|---|---|
-| Passerelle par défaut IPv4 (+ carte) | ✅ VM | option `gateway` |
-| Passerelle par défaut IPv6 | ✅ VM | route par défaut IPv6 appliquée puis retirée |
-| Table de routage : ajout, suppression, options | ✅ VM | `up ip route add …` |
-| Transfert IPv4 / IPv6 | ✅ VM | sysctl appliqué et retiré |
+| IPv4 default gateway (+ card) | ✅ VM | `gateway` option |
+| IPv6 default gateway | ✅ VM | IPv6 default route applied then removed |
+| Routing table: add, delete, options | ✅ VM | `up ip route add …` |
+| IPv4 / IPv6 forwarding | ✅ VM | sysctl applied and removed |
 
-## 9. Options globales
+## 9. Global options
 
-| Fonction | État | Remarque |
+| Feature | Status | Notes |
 |---|---|---|
-| Méthode de configuration réseau (backend) | ✅ VM | **corrigé** : ifupdown ↔ NetworkManager (blocs mis de côté dans `/etc/network/interfaces.yast-nm` puis remis, profils NetworkManager écrits puis retirés, **y compris un bond LACP**, tenue au redémarrage sous NetworkManager) ; « désactivé » garde la configuration ifupdown et désactive `networking.service` ; en mode NetworkManager, **tout reste modifiable sur Debian** (sur SUSE l'édition est grisée) : voir § 12 ; bascules répétées NetworkManager ↔ ifupdown sans coupure de l'accès SSH |
-| Activer / désactiver IPv6 | ✅ VM | **corrigé** : sysctl ; le réglage KDE propre à SUSE n'est plus écrit |
-| Options du client DHCP : identifiant client, nom d'hôte envoyé, route par défaut via DHCP | ✅ VM | **corrigé** : `send dhcp-client-identifier` / `send host-name` dans `/etc/dhcp/dhclient.conf` (modifié sur place), route par défaut refusée par le crochet `/etc/dhcp/dhclient-enter-hooks.d/yast-no-default-route` ; vérifié par capture des requêtes DHCP ; plus aucun fichier `/etc/sysconfig/network` |
+| Network setup method (backend) | ✅ VM | **fixed**: ifupdown ↔ NetworkManager (stanzas parked in `/etc/network/interfaces.yast-nm` then restored, NetworkManager profiles written then removed, **including an LACP bond**, kept across reboots with NetworkManager); "disabled" keeps the ifupdown configuration and disables `networking.service`; in NetworkManager mode, **everything stays editable on Debian** (on SUSE editing is greyed out): see § 12; repeated NetworkManager ↔ ifupdown switches without losing the SSH access |
+| Enable / disable IPv6 | ✅ VM | **fixed**: sysctl; the SUSE-only KDE setting is no longer written |
+| DHCP client options: client identifier, host name to send, default route through DHCP | ✅ VM | **fixed**: `send dhcp-client-identifier` / `send host-name` in `/etc/dhcp/dhclient.conf` (edited in place), default route refused by the hook `/etc/dhcp/dhclient-enter-hooks.d/yast-no-default-route`; checked by capturing the DHCP requests; no `/etc/sysconfig/network` file anymore |
 
-## 10. Ligne de commande
+## 10. Command line and packages
 
-| Commande | État | Remarque |
+| Command | Status | Notes |
 |---|---|---|
 | `yast lan list`, `yast lan show` | ✅ VM | |
-| `yast lan edit` | ✅ VM | adresse modifiée et appliquée |
+| `yast lan edit` | ✅ VM | address changed and applied |
 | `yast lan add`, `yast lan delete` | ✅ VM | |
 | `yast routing list / show / ip-forwarding show` | ✅ VM | |
-| `yast routing add / delete` | ✅ VM | **corrigé** : appelait l'écrivain wicked et `/sbin/netconfig` (plantage) |
+| `yast routing add / delete` | ✅ VM | **fixed**: called the wicked writer and `/sbin/netconfig` (crash) |
 | `yast dns list` | ✅ VM | |
-| `yast dns edit` | ✅ VM | serveurs et nom d'hôte ; `DNS.Write` (utilisé par d'autres modules YaST) passe aussi par ifupdown |
+| `yast dns edit` | ✅ VM | servers and host name; `DNS.Write` (used by other YaST modules) goes through ifupdown too |
 | `yast host list` | ✅ VM | |
-| Écran « Hostnames » (`yast2 host`) | ✅ VM | ajout, modification, suppression d'une entrée de `/etc/hosts` dans le vrai écran ncurses ; confirmation pour les entrées système ; comme sur SUSE, le fichier est réécrit (les commentaires remontent en tête) |
-| `yast remote` (bureau à distance VNC) | — | repose sur des outils SUSE (vncmanager) ; hors périmètre réseau ; **masqué** du centre de contrôle `yast` (`Hidden=true`) |
-| Installation sur une Debian 12 neuve | ✅ PC | **corrigé** : gems Ruby emballées en `.deb` (`apt install` suffit) ; backend NetworkManager détecté sur une Debian de bureau |
-| Mise à jour, désinstallation, purge des paquets | ✅ VM | `~deb12+1` → `~deb12+2`, `apt remove` et `dpkg --purge` sans reste (journaux compris), réseau inchangé ; contrôlés par lintian |
-| Traductions de l'interface | — | choix : interface en anglais uniquement (`yast2-trans-*` de SUSE non porté) |
-| Avertissement « Cannot find termcap » | — | message de ncurses quand `TERM` n'est pas défini (SSH sans terminal) ; sans effet |
+| "Hostnames" screen (`yast2 host`) | ✅ VM | adding, editing, deleting an `/etc/hosts` entry in the real ncurses screen; confirmation for system entries; like on SUSE, the file is rewritten (comments move to the top) |
+| `yast remote` (VNC remote desktop) | — | relies on SUSE tools (vncmanager); outside the network scope; **hidden** from the `yast` control center (`Hidden=true`) |
+| Installation on a fresh Debian 12 | ✅ PC | **fixed**: Ruby gems packaged as `.deb` (`apt install` is enough); NetworkManager backend detected on a Debian desktop |
+| Upgrade, removal, purge of the packages | ✅ VM | `~deb12+1` → `~deb12+2`, `apt remove` and `dpkg --purge` leave nothing behind (logs included), network untouched; checked by lintian |
+| Translations of the interface | — | choice: English-only interface (SUSE's `yast2-trans-*` not ported) |
+| "Cannot find termcap" warning | — | ncurses message when `TERM` is not set (SSH without terminal); harmless |
 
-## 12. Backend NetworkManager
+## 11. Out of scope
 
-Sur SUSE, YaST ne modifie presque rien quand NetworkManager gère le réseau (vue d'ensemble grisée,
-DNS et routage en lecture seule). Sur Debian, YaST lit et écrit les profils NetworkManager
-(`/etc/NetworkManager/system-connections`) : toutes les fonctions ci-dessus marchent aussi dans ce mode.
-
-| Fonction | État | Remarque |
-|---|---|---|
-| Lecture des profils existants | ✅ PC | profils créés par l'installeur Debian, sans extension, sans interface (associés par la connexion active ou l'adresse MAC), noms longs des réglages (`802-3-ethernet`…), passerelle dans `address1=ip/préfixe,passerelle` |
-| Modification sur place d'un profil | ✅ PC | seules les clés gérées par YaST changent ; uuid, horodatage, réglages inconnus et commentaires conservés ; profil réécrit seulement s'il change |
-| Nouvelle interface (Ethernet, dummy, bridge + port, VLAN, bond + ports) | ✅ PC + VM | profil créé en 0600 et activé (`nmcli connection up`) ; le profil générique « Wired connection » est empêché de prendre la carte (`[match] interface-name=!carte;`) |
-| Suppression d'une interface | ✅ PC | profil supprimé |
-| Mode de démarrage | ✅ PC | manuel → `autoconnect=false` ; à la connexion du câble → priorité `autoconnect-priority` |
-| Adresses, alias, MTU, MAC, ethtool, zone de pare-feu | ✅ PC | `address1..N`, `mtu`, `cloned-mac-address`, section `[ethtool]`, `zone` |
-| Wi-Fi (WPA-PSK, WPA-EAP, WEP, mode, canal, BSSID) | ✅ PC | **connexion réelle depuis l'écran `yast2 lan`** (WPA-PSK) ; **corrigé** : YaST n'interrompt plus l'activation lancée par NetworkManager (la clé était refusée au premier essai) ; clé gardée par l'agent de secrets laissée telle quelle |
-| DNS (serveurs, domaines de recherche) | ✅ PC | DNS global de NetworkManager : `/etc/NetworkManager/conf.d/50-yast-dns.conf`, retiré quand la liste est vidée ou au retour à ifupdown |
-| Routage (route par défaut, routes statiques, transfert IPv4/IPv6) | ✅ PC | `gateway` et `routeN=` dans le profil de la connexion, appliqués au noyau : route avec passerelle et métrique, route sans interface (rattachée à la carte du réseau de sa passerelle), route sur le lien, suppression ; passerelle par défaut remise sur la carte filaire ; transfert par sysctl comme avec ifupdown |
-| Options du client DHCP | ✅ PC | `dhcp-client-id`, `dhcp-send-hostname`, `dhcp-hostname`, `never-default` dans **tous** les profils DHCP (options globales, comme sur SUSE) ; vérifié avec un serveur dnsmasq sur une paire veth : identifiant et nom reçus, pas de route par défaut malgré l'option routeur ; retour aux valeurs par défaut propre |
-| Tenue au redémarrage | ✅ PC | profils, adresses, routes et Wi-Fi identiques après redémarrage du PC |
-| Profils en mémoire (`/run`) | ✅ tests | profil modifié par YaST déplacé vers `/etc` ; profils générés par NetworkManager (`nm-generated`) ignorés |
-
-## 11. Hors périmètre
-
-| Fonction | État |
+| Feature | Status |
 |---|---|
-| AutoYaST (profils `networking`) | — |
-| Proposition réseau de l'installeur SUSE | — |
-| Client `remote` (VNC) | — |
+| AutoYaST (`networking` profiles) | — |
+| Network proposal of the SUSE installer | — |
+| `remote` client (VNC) | — |
 
-## Priorités proposées
+## 12. NetworkManager backend
 
-1. ~~**DNS**~~ : fait le 2026-12-04 (`scripts/09-dns-tests.sh`, 18 contrôles OK sur la VM).
-2. ~~**Options du client DHCP**~~ : fait le 2026-12-04 (`scripts/10-dhcp-client-tests.sh`, 26 contrôles OK sur la VM).
-3. ~~**Options ethtool**~~ : fait le 2026-12-04 (scénarios `ethtool`, `ethtool-check` après redémarrage, `unethtool`).
-4. ~~**Interfaces dummy, TUN et TAP**~~ : fait le 2026-12-04 (scénarios `virtual`, `virtual-check` après redémarrage, `unvirtual`).
-5. ~~**Changement de backend**~~ : fait le 2026-12-04 (`scripts/11-backend-switch.sh`, avec retour arrière automatique).
-6. ~~**Wi-Fi complet**~~ : fait le 2026-12-05 (`scripts/12-wifi-options-test.sh`, 34 contrôles OK sur la vraie carte Wi-Fi ; connexion WPA2 réelle).
-7. ~~**Vérifications en réel**~~ : fait le 2026-12-05 (scénarios `forwarding`, `ipv6gw`, `hosts`, `module`, `ipv6off/on`,
-   `rename` + `rename-check` après redémarrage + `unrename`). 4 corrections : `/etc/hosts`, `bond-master`, options de
-   module, réglage KDE. Restent sans équivalent (—) : activations off / NFSroot (ifplugd : voir 10).
-8. ~~**Derniers ❌**~~ : fait le 2026-12-05 (`scripts/14-zeroconf-dhcp-hostname.sh`, 8 contrôles OK sur la VM) :
-   Zeroconf et DHCP+Zeroconf, nom d'hôte par DHCP, mode IPoIB (tests rspec) ; iBFT sans équivalent.
-9. ~~**Zone de pare-feu avec firewalld**~~ : fait le 2026-12-05 (`scripts/15-firewall-zone.rb` : installation de
-   firewalld par YaST, zone appliquée, redémarrage, changement de zone et retour à la zone par défaut).
-10. ~~**Activation à la connexion du câble (ifplugd)**~~ : fait le 2026-12-05 (`scripts/16-startmode.rb` : installation
-    d'ifplugd, câble débranché / rebranché, redémarrage, priorités entre enp0s8 et une paire veth, retour à `auto`).
-11. ~~**Vérifications restantes**~~ : fait le 2026-12-05 (scénarios `mtu`, `alias`, `bondadd`, `bonddel` avec
-    redémarrage ; écrans `yast2 host` et fenêtre d'installation pilotés dans tmux). 2 corrections : MTU retiré,
-    ports virtuels de bond. Module VNC masqué du centre de contrôle.
-12. ~~**Toutes les fonctions avec NetworkManager**~~ : fait le 2026-12-05 (`scripts/17-nm-scenarios.rb`, 11 scénarios OK
-    sur le PC sans jamais toucher la carte d'accès SSH ; 2 allers-retours NetworkManager ↔ ifupdown sur la VM).
+On SUSE, YaST changes almost nothing when NetworkManager manages the network (overview greyed out,
+DNS and routing read-only). On Debian, YaST reads and writes the NetworkManager profiles
+(`/etc/NetworkManager/system-connections`): every feature above works in this mode too.
+
+| Feature | Status | Notes |
+|---|---|---|
+| Reading the existing profiles | ✅ PC | profiles created by the Debian installer, without extension, without interface (matched by the active connection or the MAC address), long setting names (`802-3-ethernet`…), gateway in `address1=ip/prefix,gateway` |
+| Editing a profile in place | ✅ PC | only the keys YaST handles change; uuid, timestamp, unknown settings and comments kept; profile rewritten only when it changes |
+| New interface (Ethernet, dummy, bridge + port, VLAN, bond + ports) | ✅ PC + VM | profile created with mode 0600 and activated (`nmcli connection up`); the generic "Wired connection" profile is kept from taking the card (`[match] interface-name=!card;`) |
+| Deleting an interface | ✅ PC | profile deleted |
+| Start mode | ✅ PC | manual → `autoconnect=false`; on cable connection → `autoconnect-priority` |
+| Addresses, aliases, MTU, MAC, ethtool, firewall zone | ✅ PC | `address1..N`, `mtu`, `cloned-mac-address`, `[ethtool]` section, `zone` |
+| Wi-Fi (WPA-PSK, WPA-EAP, WEP, mode, channel, BSSID) | ✅ PC | **real connection from the `yast2 lan` screen** (WPA-PSK); **fixed**: YaST no longer interrupts the activation started by NetworkManager (the key was refused on the first try); a key kept by the secret agent is left as is |
+| DNS (servers, search domains) | ✅ PC | NetworkManager global DNS: `/etc/NetworkManager/conf.d/50-yast-dns.conf`, removed when the list is emptied or when going back to ifupdown |
+| Routing (default route, static routes, IPv4/IPv6 forwarding) | ✅ PC | `gateway` and `routeN=` in the profile of the connection, applied to the kernel: route with gateway and metric, route without interface (attached to the card of its gateway's network), on-link route, removal; default gateway set back on the wired card; forwarding by sysctl like with ifupdown |
+| DHCP client options | ✅ PC | `dhcp-client-id`, `dhcp-send-hostname`, `dhcp-hostname`, `never-default` in **every** DHCP profile (global options, like on SUSE); checked with a dnsmasq server on a veth pair: identifier and name received, no default route despite the router option; clean return to the defaults |
+| Kept across reboots | ✅ PC | profiles, addresses, routes and Wi-Fi identical after a reboot of the PC |
+| In-memory profiles (`/run`) | ✅ tests | profile edited by YaST moved to `/etc`; profiles generated by NetworkManager (`nm-generated`) ignored |
+
+## Work done, in order
+
+1. ~~**DNS**~~: done on 2026-12-04 (`scripts/09-dns-tests.sh`, 18 checks OK on the VM).
+2. ~~**DHCP client options**~~: done on 2026-12-04 (`scripts/10-dhcp-client-tests.sh`, 26 checks OK on the VM).
+3. ~~**ethtool options**~~: done on 2026-12-04 (scenarios `ethtool`, `ethtool-check` after reboot, `unethtool`).
+4. ~~**Dummy, TUN and TAP interfaces**~~: done on 2026-12-04 (scenarios `virtual`, `virtual-check` after reboot, `unvirtual`).
+5. ~~**Backend switch**~~: done on 2026-12-04 (`scripts/11-backend-switch.sh`, with automatic rollback).
+6. ~~**Full Wi-Fi**~~: done on 2026-12-05 (`scripts/12-wifi-options-test.sh`, 34 checks OK on the real Wi-Fi card; real WPA2 connection).
+7. ~~**Real-world checks**~~: done on 2026-12-05 (scenarios `forwarding`, `ipv6gw`, `hosts`, `module`, `ipv6off/on`,
+   `rename` + `rename-check` after reboot + `unrename`). 4 fixes: `/etc/hosts`, `bond-master`, module options,
+   KDE setting. Still without equivalent (—): start modes off / NFSroot (ifplugd: see 10).
+8. ~~**Last ❌**~~: done on 2026-12-05 (`scripts/14-zeroconf-dhcp-hostname.sh`, 8 checks OK on the VM):
+   Zeroconf and DHCP+Zeroconf, host name from DHCP, IPoIB mode (rspec tests); iBFT without equivalent.
+9. ~~**Firewall zone with firewalld**~~: done on 2026-12-05 (`scripts/15-firewall-zone.rb`: firewalld installed by
+   YaST, zone applied, reboot, zone change and back to the default zone).
+10. ~~**Start on cable connection (ifplugd)**~~: done on 2026-12-05 (`scripts/16-startmode.rb`: ifplugd installed,
+    cable unplugged / plugged back, reboot, priorities between enp0s8 and a veth pair, back to `auto`).
+11. ~~**Remaining checks**~~: done on 2026-12-05 (scenarios `mtu`, `alias`, `bondadd`, `bonddel` with reboot;
+    `yast2 host` screen and installation window driven in tmux). 2 fixes: MTU removed, virtual bond ports.
+    VNC module hidden from the control center.
+12. ~~**Every feature with NetworkManager**~~: done on 2026-12-05 (`scripts/17-nm-scenarios.rb`, 11 scenarios OK on
+    the PC without ever touching the SSH access card; 2 NetworkManager ↔ ifupdown round trips on the VM), then
+    on 2026-12-06 static routes, DHCP options and a reboot of the PC.
+13. ~~**Package quality**~~: done on 2026-12-06 (lintian, `scripts/18-package-lifecycle.sh`: upgrade, removal, purge,
+    installation on a system without YaST).

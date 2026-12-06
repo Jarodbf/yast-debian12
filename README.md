@@ -1,0 +1,93 @@
+# YaST network configuration for Debian 12
+
+A port of SUSE's YaST network module (`yast2 lan`, SLE 15 SP6 branch) to Debian 12 "bookworm",
+in text mode (ncurses) and on the command line. It configures the network the Debian way:
+
+- **ifupdown** (`/etc/network/interfaces`, the default of a Debian server install), or
+- **NetworkManager** (the default of a Debian desktop install): YaST reads and writes the
+  NetworkManager profiles. Unlike on SUSE, everything stays editable in this mode.
+
+Every feature of the SUSE module has been checked on a Debian 12 virtual machine and on a physical
+PC (Ethernet, bond with LACP, bridge, VLAN, Wi-Fi, dummy, TUN/TAP, DNS, routing, DHCP options,
+firewall zones with firewalld, cable-connection start mode with ifplugd…). See
+[FEATURES.md](FEATURES.md) for the full list and [PORTING.md](PORTING.md) for how it was ported.
+
+The interface is in English only.
+
+## Installation
+
+The project is shipped as `.deb` files (folder `debs/` once built). Copy them to the Debian 12
+machine, then install them all with apt, which also pulls their Debian dependencies:
+
+```sh
+sudo apt install ./libyui-*.deb ./ruby-*.deb ./yast2-*.deb
+```
+
+`yast2-devtools-deb12` is only needed to build the other packages: you can leave its file out
+(installing it does no harm).
+
+| Package | Content |
+|---|---|
+| `yast2-network-deb12` | the network module (`yast2 lan`, `yast lan`, `yast dns`, `yast routing`, `yast host`) |
+| `yast2-deb12` | the YaST library and the `yast` / `yast2` commands |
+| `yast2-core-deb12`, `yast2-ruby-bindings-deb12`, `yast2-ycp-ui-bindings-deb12` | the YaST engine |
+| `yast2-hardware-detection-deb12` | hardware detection (uses Debian's `hwinfo`) |
+| `libyui-deb12`, `libyui-ncurses-deb12` | the text user interface |
+| `ruby-cfa-deb12`, `ruby-cheetah-deb12`, `ruby-abstract-method-deb12` | Ruby gems missing from Debian 12 |
+| `yast2-storage-compat-deb12` | a small stand-in for SUSE's storage library |
+
+Packages YaST needs only for some features (`ifplugd`, `firewalld`, `ifenslave`, `bridge-utils`,
+`wireless-tools`, `avahi-autoipd`…) are installed by YaST itself, with apt, when you choose these
+features.
+
+## Usage
+
+Run as root:
+
+```sh
+yast2 lan            # network settings, text interface
+yast                 # control center (lists the available modules)
+yast lan list        # command line: list the interfaces
+yast lan help        # command line: all the commands
+yast dns list        # DNS settings
+yast routing list    # routes
+```
+
+YaST detects which tool manages the network (ifupdown or NetworkManager). To switch from one to
+the other, use **Global Options → Network Setup Method** in `yast2 lan`.
+
+## Upgrade and removal
+
+Install the new `.deb` files the same way: apt upgrades the installed packages. To remove YaST:
+
+```sh
+sudo apt remove '*-deb12'     # the network configuration is left untouched
+sudo apt purge '*-deb12'      # also removes the YaST logs (/var/log/YaST2)
+```
+
+## Building
+
+The packages are built in a Debian 12 container. From the project folder:
+
+```sh
+docker run -dit --name yast-deb12 --privileged -v "$PWD:/work" debian:12
+docker exec yast-deb12 bash /work/build.sh deps libyui libyui-ncurses devtools core \
+  ycp-ui-bindings ruby-bindings hardware-detection gems yast2 storage-compat network
+```
+
+The YaST sources are in `src/` (one Git repository per component, on its `debian12` branch).
+`build.sh` builds them with the `/usr` prefix and writes the packages to `debs/`; run it without
+arguments to see every step. The tests of the network module run with:
+
+```sh
+docker exec yast-deb12 bash /work/build.sh network-test
+```
+
+`scripts/` holds the checks run on the test machines (backend switch, Wi-Fi, DNS, DHCP,
+NetworkManager scenarios, package upgrade and removal…).
+
+## Licenses
+
+YaST is licensed under the GPL 2.0, libyui under the LGPL 2.1 or 3.0, and the bundled gems under
+the MIT license (cheetah, abstract_method) or the LGPL 3.0 (cfa). Each package has its
+`/usr/share/doc/<package>/copyright` file.
