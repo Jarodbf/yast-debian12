@@ -151,7 +151,7 @@ DNS et routage en lecture seule). Sur Debian, YaST lit et écrit les profils Net
 | Suppression d'une interface | ✅ PC | profil supprimé |
 | Mode de démarrage | ✅ PC | manuel → `autoconnect=false` ; à la connexion du câble → priorité `autoconnect-priority` |
 | Adresses, alias, MTU, MAC, ethtool, zone de pare-feu | ✅ PC | `address1..N`, `mtu`, `cloned-mac-address`, section `[ethtool]`, `zone` |
-| Wi-Fi (WPA-PSK, WPA-EAP, WEP, mode, canal, BSSID) | ✅ PC | profil écrit sans activation (clé de test) ; clé gardée par l'agent de secrets laissée telle quelle |
+| Wi-Fi (WPA-PSK, WPA-EAP, WEP, mode, canal, BSSID) | ✅ PC | **connexion réelle depuis l'écran `yast2 lan`** (WPA-PSK) ; **corrigé** : YaST n'interrompt plus l'activation lancée par NetworkManager (la clé était refusée au premier essai) ; clé gardée par l'agent de secrets laissée telle quelle |
 | DNS (serveurs, domaines de recherche) | ✅ PC | DNS global de NetworkManager : `/etc/NetworkManager/conf.d/50-yast-dns.conf`, retiré quand la liste est vidée ou au retour à ifupdown |
 | Routage (route par défaut, routes statiques, transfert IPv4/IPv6) | ✅ tests | `gateway` et `routeN=` dans le profil de la connexion ; transfert par sysctl comme avec ifupdown |
 | Options du client DHCP | ✅ tests | `dhcp-client-id`, `dhcp-send-hostname`, `dhcp-hostname`, `never-default` dans les profils DHCP |

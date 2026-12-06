@@ -425,6 +425,17 @@ Découvertes sur le PC et la VM, toutes corrigées :
 - `ifup` d'une carte DHCP sans serveur bloque environ une minute : la carte de la route par défaut
   (accès SSH) est maintenant remontée en premier.
 
+Premier usage réel (2026-12-06) : connexion du PC au Wi-Fi depuis l'écran `yast2 lan`.
+- **Corrigé** : le premier enregistrement échouait (« Secrets were required, but not provided ») avec
+  la bonne clé. `nmcli connection reload` laisse NetworkManager démarrer seul le nouveau profil ;
+  le `nmcli connection up` de YaST, lancé 0,4 s après, coupait la négociation WPA en cours, que
+  wpa_supplicant prenait pour une mauvaise clé (`WRONG_KEY`, réseau bloqué 10 s). YaST attend
+  maintenant jusqu'à 3 s que NetworkManager démarre un profil qui n'était pas actif et ne lance
+  `connection up` que sinon. Vérifié sur le PC : profil Wi-Fi recréé par YaST, connecté du premier coup.
+- Comportement de SUSE conservé : en passant une carte en DHCP, YaST propose de supprimer la route
+  par défaut statique (« A static default route is defined… »). Accepté, il retire la passerelle
+  du profil filaire ; la route par défaut vient alors du DHCP du Wi-Fi.
+
 Vérifications : PC (accès SSH par un adaptateur USB jamais modifié, empreinte du profil identique du
 début à la fin), `scripts/17-nm-scenarios.rb` : `noop`, `dummy`, `dummy-edit`, `dummy-manual`,
 `bridge`, `vlan`, `wifi` (clé de test, jamais activé), `dns`, `undns`, `cleanup` tous OK. VM :
