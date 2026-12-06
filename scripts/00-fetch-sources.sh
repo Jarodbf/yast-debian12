@@ -1,0 +1,35 @@
+#!/bin/bash
+# Fetches the YaST sources into src/, at the exact commits the published packages were built from.
+#
+#   bash scripts/00-fetch-sources.sh        (from the project folder, before build.sh)
+#
+# Components patched for Debian come from the debian12 branch of the forks; the other ones are
+# used unchanged from the upstream SLE-15-SP6 branch. Existing src/<repo> folders are left alone.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p src
+
+#      folder                   repository                              branch       commit
+SOURCES="
+libyui                   https://github.com/libyui/libyui                  SLE-15-SP6  78f246a8ec45afb4f45700799ca50c9f4a5bb6ea
+yast-core                https://github.com/yast/yast-core                 SLE-15-SP6  e9f082f29b7c2b1502a0ba7cab195580cbda84f7
+yast-devtools            https://github.com/Jarodbf/yast-devtools          debian12    84670e0cdd4518810064678b13c2216bde1b6481
+yast-hardware-detection  https://github.com/yast/yast-hardware-detection   SLE-15-SP6  eb98f32275d71eabb65ea8a520aabb25c95cf5f3
+yast-network             https://github.com/Jarodbf/yast-network           debian12    0bd73226e192a4d8bf5d4c20b1b074918c041850
+yast-ruby-bindings       https://github.com/Jarodbf/yast-ruby-bindings     debian12    f8f0d2a29f781f3376c970455d9ec34e527ebf98
+yast-yast2               https://github.com/Jarodbf/yast-yast2             debian12    f37d6fab73a937f303e2c37b9d4b2b1c176ed1b7
+yast-ycp-ui-bindings     https://github.com/yast/yast-ycp-ui-bindings      SLE-15-SP6  b996152e119f28f6a32768e3666d63db7b6575d0
+"
+
+echo "$SOURCES" | while read -r name url branch commit; do
+  [ -n "$name" ] || continue
+  if [ -d "src/$name/.git" ]; then
+    echo "[kept]  src/$name"
+    continue
+  fi
+  git clone -q -b "$branch" "$url.git" "src/$name"
+  git -C "src/$name" -c advice.detachedHead=false checkout -q "$commit"
+  git -C "src/$name" checkout -q -B "$branch"
+  printf '%-24s %-11s %s\n' "$name" "$branch" "${commit:0:7}" >> src/MANIFEST.txt
+  echo "[ok]    src/$name ($branch, ${commit:0:7})"
+done

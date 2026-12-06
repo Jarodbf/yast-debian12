@@ -16,8 +16,10 @@ The interface is in English only.
 
 ## Installation
 
-The project is shipped as `.deb` files (folder `debs/` once built). Copy them to the Debian 12
-machine, then install them all with apt, which also pulls their Debian dependencies:
+The project is shipped as `.deb` files, attached to each
+[release](https://github.com/Jarodbf/yast-debian12/releases) (or in the folder `debs/` once built).
+Copy them to the Debian 12 machine, then install them all with apt, which also pulls their Debian
+dependencies:
 
 ```sh
 sudo apt install ./libyui-*.deb ./ruby-*.deb ./yast2-*.deb
@@ -67,15 +69,23 @@ sudo apt purge '*-deb12'      # also removes the YaST logs (/var/log/YaST2)
 
 ## Building
 
-The packages are built in a Debian 12 container. From the project folder:
+The packages are built in a Debian 12 container. From the project folder, fetch the YaST sources
+first (into `src/`, at the commits the published packages were built from):
 
 ```sh
+bash scripts/00-fetch-sources.sh
 docker run -dit --name yast-deb12 --privileged -v "$PWD:/work" debian:12
 docker exec yast-deb12 bash /work/build.sh deps libyui libyui-ncurses devtools core \
   ycp-ui-bindings ruby-bindings hardware-detection gems yast2 storage-compat network
 ```
 
-The YaST sources are in `src/` (one Git repository per component, on its `debian12` branch).
+The YaST sources are in `src/`, one Git repository per component. The components changed for
+Debian come from the `debian12` branch of their forks
+([yast-network](https://github.com/Jarodbf/yast-network/tree/debian12),
+[yast-yast2](https://github.com/Jarodbf/yast-yast2/tree/debian12),
+[yast-devtools](https://github.com/Jarodbf/yast-devtools/tree/debian12),
+[yast-ruby-bindings](https://github.com/Jarodbf/yast-ruby-bindings/tree/debian12)); the other ones
+are used unchanged from the upstream `SLE-15-SP6` branch.
 `build.sh` builds them with the `/usr` prefix and writes the packages to `debs/`; run it without
 arguments to see every step. The tests of the network module run with:
 
