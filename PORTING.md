@@ -585,6 +585,24 @@ time zone change and back, hardware clock in local time and back, date and time 
 hardware clocks), then the saved state restored. The `yast2 ntp-client` and `yast2 timezone` screens
 were driven in tmux.
 
+### Builds on GitHub Actions (2026-12-06)
+`.github/workflows/build.yml` builds every package in a clean `debian:12` container from GitHub only:
+this repository, then `scripts/00-fetch-sources.sh` (YaST sources at the pinned commits), then
+`build.sh` (all steps, rspec tests, `check`). On a `deb12-N` tag, each `.deb` gets a build provenance
+attestation (Sigstore, `gh attestation verify`) and a draft release is created; it is published by
+hand. Changes needed for a build from scratch, checked in a clean local container first:
+- `build.sh`: `WORK` can be set (the checkout); gems installed at fixed versions (cfa 1.0.2,
+  cheetah 1.0.0, abstract_method 1.2.1, yast-rake 0.2.52, packaging_rake_tasks 1.5.4);
+  `SOURCE_DATE_EPOCH` = commit time for the changelog dates.
+- autotools: generated files touched in order after `autoreconf`. Otherwise make may run the autotools
+  again, and the `ACLOCAL_AMFLAGS` of yast-devtools (`$(if test -d …)`, shell syntax in a make
+  variable) stops make. The old local container never hit it (files generated on 2026-12-02).
+- New step `check`: lintian (fails on any tag not listed in `LINTIAN_ACCEPTED`), no CRLF line
+  endings, version suffix, `SHA256SUMS`. It found a missing `ruby` dependency of
+  `yast2-devtools-deb12` (Ruby scripts), added.
+- Clones without CRLF conversion (`core.autocrlf=false`): with Git for Windows, the `+6` packages
+  built from the new yast-country and yast-ntp-client clones first had 99 files with CRLF endings.
+
 ### YaST libraries (autotools)
 `y2tool get-lib` returns `lib` on Debian: the YaST libraries go to `/usr/lib`
 (and `/usr/lib/YaST2/plugin`), not to the multiarch directory.

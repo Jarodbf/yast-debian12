@@ -1,0 +1,114 @@
+# Builds every package from the sources on GitHub, in a clean Debian 12 container.
+#
+# - On each push and pull request: build, rspec tests, checks (lintian, line
+#   endings). The .deb files are kept as an artifact of the run.
+# - On a tag deb12-N: the same build, then a signed build provenance attestation
+#   for each .deb (proof that it was built by this workflow, from this commit),
+#   and a DRAFT release with the .deb files and SHA256SUMS. The release is
+#   published by hand after review.
+#
+# Check a downloaded package:
+#   gh attestation verify yast2-network-deb12_<version>_amd64.deb --repo Jarodbf/yast-debian12
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["deb12-*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: debian:12
+    timeout-minutes: 120
+    env:
+      LANG: C.UTF-8
+    steps:
+      - name: Git (for a real clone)
+        run: |
+          apt-get update -qq
+          apt-get install -y --no-install-recommends git ca-certificates
+
+      - uses: actions/checkout@v4
+
+      - name: Sources at the pinned commits
+        run: |
+          git config --global --add safe.directory '*'
+          bash scripts/00-fetch-sources.sh
+          cat src/MANIFEST.txt
+
+      # WORK: project folder for build.sh (the checkout, as seen inside the
+      # container); SOURCE_DATE_EPOCH: dates in the packages = commit time
+      - name: Build environment
+        run: |
+          echo "WORK=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+          echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: >
+          bash build.sh deps libyui libyui-ncurses devtools core ycp-ui-bindings
+          ruby-bindings hardware-detection gems yast2 storage-compat network
+          country ntp-client
+
+      - name: Tests
+        run: bash build.sh network-test time-test
+
+      - name: Checks and SHA256SUMS
+        run: bash build.sh check
+
+      - name: Logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs
+          path: logs/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: debs
+          path: |
+            debs/*.deb
+            debs/SHA256SUMS
+            src/MANIFEST.txt
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/deb12-')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write      # draft release
+      id-token: write      # signing of the attestations (Sigstore)
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: debs
+
+      # GitHub turns "~" into "." in release asset names: the files are renamed
+      # first, so that SHA256SUMS and the attestations name the files as they
+      # are downloaded (the content, and so the digest, does not change)
+      - name: Asset names
+        run: |
+          cd debs
+          for f in *~*.deb; do mv -- "$f" "${f//\~/.}"; done
+          sha256sum -- *.deb > SHA256SUMS
+          sha256sum -c SHA256SUMS
+
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: debs/*.deb
+
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft \
+            --title "$GITHUB_REF_NAME" --verify-tag \
+            --notes "Built by GitHub Actions from commit $GITHUB_SHA (run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). Each .deb has a build provenance attestation: \`gh attestation verify <file>.deb --repo $GITHUB_REPOSITORY\`. Source commits: MANIFEST.txt." \
+            debs/*.deb debs/SHA256SUMS src/MANIFEST.txt

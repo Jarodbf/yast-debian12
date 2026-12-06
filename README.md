@@ -141,11 +141,31 @@ sudo apt install ./libyui-*.deb ./ruby-*.deb ./yast2-*.deb
 | `yast2-hardware-detection-deb12` | hardware detection (uses Debian's `hwinfo`) |
 | `libyui-deb12`, `libyui-ncurses-deb12` | the text user interface |
 | `ruby-cfa-deb12`, `ruby-cheetah-deb12`, `ruby-abstract-method-deb12` | Ruby gems missing from Debian 12 |
+| `yast2-ntp-client-deb12` | time synchronization (`yast2 ntp-client`, systemd-timesyncd) |
+| `yast2-country-deb12` | time zone, hardware clock, date and time (`yast2 timezone`) |
 | `yast2-storage-compat-deb12` | a small stand-in for SUSE's storage library |
 
 Packages YaST needs only for some features (`ifplugd`, `firewalld`, `ifenslave`, `bridge-utils`,
 `wireless-tools`, `avahi-autoipd`…) are installed by YaST itself, with apt, when you choose these
 features.
+
+### Checking where a package comes from
+
+The packages of a release are not built on a personal computer: GitHub Actions builds them
+([`.github/workflows/build.yml`](.github/workflows/build.yml)) in a clean Debian 12 container, from
+this repository and from the YaST sources at the commits listed in `MANIFEST.txt` (the same as in
+[`scripts/00-fetch-sources.sh`](scripts/00-fetch-sources.sh)). Each `.deb` gets a signed
+*build provenance attestation*: it ties the exact file (its SHA-256) to the workflow run, the
+repository and the commit that built it. To check a downloaded file, with the
+[GitHub CLI](https://cli.github.com/):
+
+```sh
+gh attestation verify yast2-network-deb12_4.6.11.deb12+6_amd64.deb --repo Jarodbf/yast-debian12
+```
+
+The answer names the workflow and the commit; a file changed after the build, or built elsewhere,
+is refused. `SHA256SUMS` only checks that the download is complete
+(`sha256sum -c --ignore-missing SHA256SUMS`).
 
 ## Usage
 
@@ -202,6 +222,10 @@ arguments to see every step. The tests of the network module run with:
 docker exec yast-deb12 bash /work/build.sh network-test
 docker exec yast-deb12 bash /work/build.sh time-test     # date and time modules
 ```
+
+`build.sh check` runs lintian on the packages, refuses CRLF line endings and writes `SHA256SUMS`.
+GitHub Actions runs the same steps on each push; on a `deb12-N` tag it also attests the packages
+and prepares a draft release.
 
 `scripts/` holds the checks run on the test machines (backend switch, Wi-Fi, DNS, DHCP,
 NetworkManager scenarios, date and time scenarios, package upgrade and removal…).

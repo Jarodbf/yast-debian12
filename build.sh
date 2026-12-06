@@ -22,6 +22,7 @@
 #   country         yast-country, time zone part only       -> yast2-country-deb12
 #   ntp-client      yast-ntp-client (systemd-timesyncd)     -> yast2-ntp-client-deb12
 #   time-test       rspec tests of the Debian code of country and ntp-client
+#   check           checks of the .deb files (lintian, line endings) + SHA256SUMS
 #
 # Layout:
 #   /work/src/<repo>      git sources (patched, versioned)
@@ -31,7 +32,7 @@
 #   /work/logs/build-<step>.log
 set -euo pipefail
 
-WORK=/work
+WORK=${WORK:-/work}       # project folder (GitHub Actions: the checkout)
 SRC=$WORK/src
 B=/build
 STAGE=$B/stage
@@ -245,6 +246,13 @@ autotools_build() {
         y2tool y2automake
         autoreconf --force --install
       fi
+      # outputs newer than their inputs: otherwise make runs the autotools
+      # again, and the ACLOCAL_AMFLAGS of yast-devtools ("$(if test -d ...)")
+      # stops make ("insufficient number of arguments to function 'if'")
+      touch aclocal.m4
+      touch configure
+      find . -name Makefile.in -exec touch {} +
+      [ ! -f config.h.in ] || touch config.h.in
     fi
     [ -f Makefile ] || ./configure --prefix=/usr --libdir=/usr/lib \
         --sysconfdir=/etc --localstatedir=/var \
@@ -285,7 +293,8 @@ step_deps() {
   locale-gen
 
   log "gems missing from Debian 12"
-  gem install --no-document cfa cheetah abstract_method yast-rake packaging_rake_tasks
+  # exact versions: the same packages are built everywhere (local container, GitHub Actions)
+  gem install --no-document cfa:1.0.2 cheetah:1.0.0 abstract_method:1.2.1     yast-rake:0.2.52 packaging_rake_tasks:1.5.4
   gem list --local | grep -E '^(cfa|cheetah|abstract_method|yast-rake|packaging_rake_tasks|ruby-augeas|fast_gettext) ' \
     | tee "$LOGS/gems-versions.txt"
 
@@ -328,7 +337,7 @@ step_devtools() {
   local ver; ver=$(spec_version "$B/yast-devtools")$DEBREV
   autotools_build "$B/yast-devtools" yast2-devtools-deb12
   make_deb yast2-devtools-deb12 "$ver" "YaST - development tools (y2tool, autotools/CMake macros)" \
-    "autoconf, automake, libtool, pkg-config, gettext, perl, libxml-writer-perl"
+    "autoconf, automake, libtool, pkg-config, gettext, perl, libxml-writer-perl, ruby"
   install_deb "$DEBS/yast2-devtools-deb12_${ver}_amd64.deb"
 }
 
@@ -512,6 +521,43 @@ step_network-test() {
       test/y2network/none/config_writer_test.rb test/y2network/backend_test.rb test/dns_test.rb test/y2network/clients/dns_test.rb test/lan_address_include_test.rb       test/y2network/ntp_server_test.rb test/lan_test.rb )
 }
 
+# Checks of the produced .deb files, then SHA256SUMS. Fails on any lintian error
+# or warning not accepted below, and on text files with CRLF line endings
+# (sources checked out with Git for Windows conversion).
+#
+# Accepted lintian tags (see PORTING.md, "Package quality"):
+# - copyright-without-copyright-notice: upstream holders named without notice line
+# - non-empty-dependency_libs-in-la-file: YaST loads its plugins through the .la files
+# - custom-library-search-path: RUNPATH /usr/lib/YaST2/plugin of the YaST plugins
+# - package-name-doesnt-match-sonames, link-to-shared-library-in-wrong-package,
+#   pkg-config-unavailable-for-cross-compilation: one package per component,
+#   libraries and headers together (no lib*/-dev split)
+# - package-has-unnecessary-activation-of-ldconfig-trigger: added to every package
+#   with ELF files, harmless
+# - no-manual-page: none upstream (ycpc, y2tool, save_y2logs, libyui-terminal)
+# - absolute-symlink-in-top-level-folder: link of yast2-devtools to its data folder
+LINTIAN_ACCEPTED=copyright-without-copyright-notice,non-empty-dependency_libs-in-la-file,custom-library-search-path,package-name-doesnt-match-sonames,link-to-shared-library-in-wrong-package,pkg-config-unavailable-for-cross-compilation,package-has-unnecessary-activation-of-ldconfig-trigger,no-manual-page,absolute-symlink-in-top-level-folder
+
+step_check() {
+  command -v lintian >/dev/null || apt-get install -y --no-install-recommends lintian
+  local debs=("$DEBS"/*.deb) tmp bad
+  [ -e "${debs[0]}" ] || { echo "No .deb in $DEBS"; exit 1; }
+  log "lintian"
+  lintian --fail-on error,warning --suppress-tags "$LINTIAN_ACCEPTED" "${debs[@]}"
+  log "line endings"
+  tmp=$(mktemp -d)
+  for f in "${debs[@]}"; do dpkg-deb -x "$f" "$tmp"; done
+  bad=$(grep -rlIP '
+$' "$tmp" || true)
+  rm -rf "$tmp"
+  [ -z "$bad" ] || { echo "CRLF line endings in:"; echo "$bad"; exit 1; }
+  log "versions"
+  for f in "${debs[@]}"; do
+    dpkg-deb -f "$f" Version | grep -q -- "$DEBREV\$" || { echo "$f: version without $DEBREV"; exit 1; }
+  done
+  ( cd "$DEBS" && sha256sum -- *.deb > SHA256SUMS && cat SHA256SUMS )
+}
+
 step_smoke() {
   ruby -e '
     require "yast"
@@ -529,7 +575,7 @@ step_smoke() {
 
 # --------------------------------------------------------------------------
 
-[ $# -gt 0 ] || { sed -n '2,21p' "$0"; exit 1; }
+[ $# -gt 0 ] || { sed -n '2,25p' "$0"; exit 1; }
 for s in "$@"; do
   declare -F "step_$s" >/dev/null || { echo "Unknown step: $s"; exit 1; }
 done
