@@ -5,6 +5,7 @@ special setup, using what Debian uses by default. One part per module:
 
 - [Network module](#network-module-yast2-lan) (`yast2 lan`, `yast dns`, `yast routing`, `yast2 host`)
 - [Date and time modules](#date-and-time-modules-yast2-timezone-yast2-ntp-client) (`yast2 timezone`, `yast2 ntp-client`)
+- [System log](#system-log-yast2-journal-yast2-view_anymsg) (`yast2 journal`, `yast2 view_anymsg`)
 
 Legend:
 - ✅ **VM**: works, checked for real on the VM (configuration applied, and reboot when stated)
@@ -200,6 +201,21 @@ the VM with `scripts/19-time-scenarios.rb` (53 checks) and on a fresh Debian 12 
 | `yast ntp-client` command line | — | none on SUSE either; `timedatectl` |
 | Language, keyboard (rest of yast2-country) | ❌ | not ported |
 
+## System log (`yast2 journal`, `yast2 view_anymsg`)
+
+Ported on 2026-12-12. Debian 12 installs no syslog daemon by default: there is no
+`/var/log/messages`, the system log is the systemd journal (persistent, in `/var/log/journal`).
+
+| Feature | Status | Notes |
+|---|---|---|
+| Journal entries (last 24 hours by default) | ✅ VM | `yast2 journal` (yast-journal, unchanged: it runs `journalctl`) |
+| Filters: time interval, current or previous boot, units, files, priority | ✅ VM | `journalctl --list-boots --quiet` parsed the same way on Debian's systemd 252 |
+| Text search in the entries | ✅ tests | rspec |
+| "System Log" entry of the control center | ✅ VM | the journal module is shown as "Systemd Journal"; the file viewer entry became "Log Files" |
+| Log files viewer (`yast2 view_anymsg`) | ✅ VM, install test | default files: `/var/log/dpkg.log`, `/var/log/apt/history.log`, `/var/log/YaST2/y2log`, and `/var/log/syslog` when rsyslog is installed |
+| `/var/log/messages` missing (SUSE default) | ✅ tests | the viewer offers the journal module, which apt now finds (`yast2-journal` → `yast2-journal-deb12`); before: "Unable to locate package yast2-journal" |
+| `yast journal` command line | — | none on SUSE either: `journalctl` |
+
 ## Work done, in order
 
 1. ~~**DNS**~~: done on 2026-12-04 (`scripts/09-dns-tests.sh`, 18 checks OK on the VM).
@@ -228,3 +244,5 @@ the VM with `scripts/19-time-scenarios.rb` (53 checks) and on a fresh Debian 12 
 14. ~~**Date and time modules**~~: done on 2026-12-06 (`yast2 ntp-client` with systemd-timesyncd, `yast2 timezone`
     with timedatectl; `scripts/19-time-scenarios.rb` all PASS on the VM). Their features are listed in the README,
     "Date and time modules".
+15. ~~**System log**~~: done on 2026-12-12 (`yast2-journal-deb12`, log files viewer with Debian's files; installation
+    test on a fresh Debian 12 and the control center on the VM).

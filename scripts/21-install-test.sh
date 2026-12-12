@@ -6,7 +6,8 @@
 # 1. apt installs the packages (all but yast2-devtools-deb12, as the README says):
 #    their Depends must be enough on a system that never had YaST;
 # 2. command line: yast lan / dns / routing / timezone;
-# 3. screens (ncurses, in tmux): yast2 lan, yast2 timezone, yast2 ntp-client;
+# 3. screens (ncurses, in tmux): yast2 lan, yast2 timezone, yast2 ntp-client,
+#    yast2 journal (system log), yast2 view_anymsg (log files);
 #    systemd-timesyncd is missing from a minimal container: the NTP module must
 #    offer to install it, and install it with apt;
 # 4. apt purge: no file of the packages left.
@@ -63,6 +64,19 @@ start timezone
 check "yast2 timezone: Clock and Time Zone" screen timezone "Clock and Time Zone"
 tmux send-keys -t timezone F9
 check "yast2 timezone: closed by Cancel" screen timezone "exit=" 30
+
+if ls "$DEBS"/yast2-journal-deb12_*.deb >/dev/null 2>&1; then
+  logger -t yast-install-test "journal entry written by the installation test" 2>/dev/null || true
+  start journal
+  check "yast2 journal: Journal entries" screen journal "Journal entries"
+  tmux send-keys -t journal M-q
+  check "yast2 journal: closed by Quit" screen journal "exit=" 30
+  start view_anymsg
+  check "yast2 view_anymsg: dpkg log by default" screen view_anymsg "/var/log/dpkg.log"
+  check "yast2 view_anymsg: no /var/log/messages" bash -c '! tmux capture-pane -p -t view_anymsg | grep -q /var/log/messages'
+  tmux send-keys -t view_anymsg M-o
+  check "yast2 view_anymsg: closed by OK" screen view_anymsg "exit=" 30
+fi
 tmux kill-server 2>/dev/null
 
 check "apt purge" apt-get purge -y -qq '*-deb12'

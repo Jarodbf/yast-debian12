@@ -619,6 +619,20 @@ hand. Changes needed for a build from scratch, checked in a clean local containe
 - `build.sh check` also writes `logs/build-env.txt` (Debian packages of the build container and gem
   versions), attached to the releases as `BUILDENV.txt` with `MANIFEST.txt`.
 
+### System log: systemd journal (2026-12-12, `~deb12+7`)
+The control center entry "System Log" opened `yast2 view_anymsg /var/log/messages`. Debian 12 has no
+syslog daemon by default (rsyslog is optional), so the file does not exist; YaST then offered to install
+`yast2-journal`, and apt failed: `E: Unable to locate package yast2-journal`.
+- New package `yast2-journal-deb12` from yast-journal (`SLE-15-SP6`, used unchanged: it only runs
+  `journalctl`, Debian's default too). Checked: `journalctl --list-boots --quiet` has no header line on
+  systemd 252, so the boots are parsed as on SUSE; 63 rspec examples (`build.sh journal-test`).
+- yast2: `PackageSystem` maps `yast2-journal` → `yast2-journal-deb12`; `view_anymsg` offers Debian's log
+  files (`/var/log/dpkg.log`, `/var/log/apt/history.log`, `/var/log/YaST2/y2log`, `/var/log/syslog` only
+  if rsyslog writes it) instead of `/var/log/boot.log` and `/var/log/messages`.
+- Desktop entry of the file viewer: "Log Files", without the `/var/log/messages` argument; the journal
+  module provides the system log entry ("Systemd Journal").
+- `scripts/21-install-test.sh` also opens `yast2 journal` and `yast2 view_anymsg` (22 checks).
+
 ### YaST libraries (autotools)
 `y2tool get-lib` returns `lib` on Debian: the YaST libraries go to `/usr/lib`
 (and `/usr/lib/YaST2/plugin`), not to the multiarch directory.

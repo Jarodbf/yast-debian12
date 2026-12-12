@@ -13,6 +13,7 @@ with YaST stays a plain Debian machine, which you can keep managing with the usu
 | Network settings, DNS, routing, host names | `yast2 lan`, `yast dns`, `yast routing`, `yast2 host` | **ifupdown** (`/etc/network/interfaces`, default of a server install) or **NetworkManager** (default of a desktop install, fully editable, unlike on SUSE) |
 | Date and time | `yast2 timezone` | time zone and hardware clock with **timedatectl** |
 | NTP configuration | `yast2 ntp-client` | **systemd-timesyncd**, Debian's default time service |
+| System log | `yast2 journal` | reads the **systemd journal** (Debian keeps no `/var/log/messages`) |
 
 Every module is checked on a Debian 12 virtual machine and on a physical PC.
 [FEATURES.md](FEATURES.md) lists the features of each module and how they were checked;
@@ -21,7 +22,7 @@ The other YaST modules are not ported yet (see below). The interface is in Engli
 
 ## What is ported
 
-The **network** and **date and time** modules are ported so far, with the YaST foundation they need.
+The **network**, **date and time** and **system log** modules are ported so far, with the YaST foundation they need.
 
 ✅ ported and tested on Debian 12 · ❌ not ported · — SUSE only, no point on Debian
 
@@ -44,6 +45,8 @@ The **network** and **date and time** modules are ported so far, with the YaST f
 | System | Services Manager (systemd) | yast2-services-manager | ❌ |
 | System | Date and time | yast2-country | ✅ timedatectl |
 | System | Language, keyboard | yast2-country | ❌ |
+| System | System log (systemd journal) | yast2-journal | ✅ unchanged: journalctl is Debian's default too |
+| System | Log files (`/var/log/…`) | yast2 | ✅ dpkg, apt, YaST logs (no `/var/log/messages` on Debian) |
 | System | Kernel settings | yast2-tune | ❌ |
 | System | Kernel dump | yast2-kdump | ❌ |
 | System | Snapshots (Snapper) | yast2-snapper | ❌ |
@@ -156,6 +159,7 @@ sudo apt install ./libyui-*.deb ./ruby-*.deb ./yast2-*.deb
 | `libyui-deb12`, `libyui-ncurses-deb12` | the text user interface |
 | `ruby-cfa-deb12`, `ruby-cheetah-deb12`, `ruby-abstract-method-deb12` | Ruby gems missing from Debian 12 |
 | `yast2-ntp-client-deb12` | time synchronization (`yast2 ntp-client`, systemd-timesyncd) |
+| `yast2-journal-deb12` | system log viewer (`yast2 journal`, systemd journal) |
 | `yast2-country-deb12` | time zone, hardware clock, date and time (`yast2 timezone`) |
 | `yast2-storage-compat-deb12` | a small stand-in for SUSE's storage library |
 
@@ -213,6 +217,8 @@ yast <module> help   # the command line of a module, e.g. yast lan help
 | Host names (`/etc/hosts`) | `yast2 host` | `yast host list` |
 | Date and time | `yast2 timezone` | `yast timezone summary` |
 | NTP configuration | `yast2 ntp-client` | none: use `timedatectl` |
+| System log (systemd journal) | `yast2 journal` | none: use `journalctl` |
+| Log files (dpkg, apt, YaST) | `yast2 view_anymsg` | none |
 
 Network: YaST detects which tool manages the network (ifupdown or NetworkManager). To switch from one to
 the other, use **Global Options → Network Setup Method** in `yast2 lan`.
@@ -236,7 +242,7 @@ bash scripts/00-fetch-sources.sh
 docker run -dit --name yast-deb12 --privileged -v "$PWD:/work" debian:12
 docker exec yast-deb12 bash /work/build.sh deps libyui libyui-ncurses devtools core \
   ycp-ui-bindings ruby-bindings hardware-detection gems yast2 storage-compat network \
-  country ntp-client
+  country ntp-client journal
 ```
 
 The YaST sources are in `src/`, one Git repository per component. The components changed for

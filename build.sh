@@ -22,6 +22,8 @@
 #   country         yast-country, time zone part only       -> yast2-country-deb12
 #   ntp-client      yast-ntp-client (systemd-timesyncd)     -> yast2-ntp-client-deb12
 #   time-test       rspec tests of the Debian code of country and ntp-client
+#   journal         yast-journal (systemd journal, unchanged) -> yast2-journal-deb12
+#   journal-test    rspec tests of yast-journal
 #   check           checks of the .deb files (lintian, line endings) + SHA256SUMS
 #
 # Layout:
@@ -39,7 +41,7 @@ STAGE=$B/stage
 DEBS=$WORK/debs
 LOGS=$WORK/logs
 BRANCH=SLE-15-SP6
-DEBREV="~deb12+6"            # Debian version suffix of our packages
+DEBREV="~deb12+7"            # Debian version suffix of our packages
 MAINT="Jarod Boulanger-Flémal <admin@oui6.be>"
 JOBS=$(nproc)
 
@@ -101,6 +103,7 @@ declare -A PKG_LICENSE=(
   [yast2-network-deb12]="GPL-2.0-only|https://github.com/yast/yast-network"
   [yast2-country-deb12]="GPL-2.0-only|https://github.com/yast/yast-country"
   [yast2-ntp-client-deb12]="GPL-2.0-only|https://github.com/yast/yast-ntp-client"
+  [yast2-journal-deb12]="GPL-2.0-only OR GPL-3.0-only|https://github.com/yast/yast-journal"
   [yast2-storage-compat-deb12]="GPL-2.0-only|YaST Debian 12 port (compat/y2storage)"
   [ruby-cfa-deb12]="LGPL-3.0-only|https://rubygems.org/gems/cfa"
   [ruby-cheetah-deb12]="MIT|https://rubygems.org/gems/cheetah"
@@ -154,6 +157,7 @@ tidy_package() {
       case "$lic" in
         LGPL-2.1*) echo " On Debian systems, see /usr/share/common-licenses/LGPL-2.1 and LGPL-3." ;;
         LGPL-3*)   echo " On Debian systems, see /usr/share/common-licenses/LGPL-3." ;;
+        GPL-2*GPL-3*) echo " On Debian systems, see /usr/share/common-licenses/GPL-2 and GPL-3." ;;
         GPL-2*)    echo " On Debian systems, see /usr/share/common-licenses/GPL-2." ;;
       esac
     } > "$doc/copyright"
@@ -405,6 +409,10 @@ if [ "$1" = purge ]; then
 fi
 EOS
   chmod 0755 "$STAGE/yast2-deb12/DEBIAN/postrm"
+  # No /var/log/messages on Debian (no syslog daemon by default): the system log
+  # is read with the journal module (yast2-journal-deb12); the file viewer entry
+  # becomes "Log Files" (dpkg, apt, YaST logs), without the SUSE file argument
+  sed -i -e 's|^Exec=.*|Exec=/usr/sbin/yast2 view_anymsg|'     -e 's|^X-SuSE-YaST-Argument=.*|X-SuSE-YaST-Argument=|'     -e 's|^Name=.*|Name=Log Files|'     -e 's|^GenericName=.*|GenericName=Display log files (dpkg, apt, YaST)|'     -e 's|^X-SuSE-YaST-Keywords=.*|X-SuSE-YaST-Keywords=log,files,dpkg,apt,y2log|'     "$STAGE/yast2-deb12/usr/share/applications/YaST2/messages.desktop"
   make_deb yast2-deb12 "$ver" "YaST - yast2 library (common modules, yast/yast2 scripts)" \
     "yast2-ruby-bindings-deb12, yast2-ycp-ui-bindings-deb12, yast2-hardware-detection-deb12, libyui-ncurses-deb12, ruby-abstract-method-deb12, ruby-cheetah-deb12, ruby-cfa-deb12, augeas-lenses, ruby-augeas, ruby-nokogiri, ruby-simpleidn, gpg"
   install_deb "$DEBS/yast2-deb12_${ver}_amd64.deb"
@@ -492,6 +500,26 @@ step_ntp-client() {
   rm -f "$root/usr/share/YaST2/data/yast-timesync.timer.erb"
   make_deb yast2-ntp-client-deb12 "$ver" "YaST - NTP configuration (systemd-timesyncd)"     "yast2-deb12, yast2-network-deb12, yast2-country-deb12, augeas-lenses"
   install_deb "$DEBS/yast2-ntp-client-deb12_${ver}_amd64.deb"
+}
+
+# System log: yast-journal reads the systemd journal with journalctl, which is
+# also Debian's default (persistent journal in /var/log/journal): used unchanged
+step_journal() {
+  sync_src yast-journal
+  local ver; ver=$(spec_version "$B/yast-journal")$DEBREV
+  local root=$STAGE/yast2-journal-deb12
+  rm -rf "${root:?}"
+  ( cd "$B/yast-journal" && rake install DESTDIR="$root" )
+  make_deb yast2-journal-deb12 "$ver" "YaST - systemd journal viewer (system log)" "yast2-deb12, systemd"
+  install_deb "$DEBS/yast2-journal-deb12_${ver}_amd64.deb"
+}
+
+step_journal-test() {
+  sync_src yast-journal
+  # the dialog tests open the ncurses interface: terminal type needed, output dropped
+  ( cd "$B/yast-journal" && TERM=${TERM:-xterm} rspec test/*_test.rb > "$LOGS/journal-test-rspec.log" 2>&1 ) ||
+    { tail -40 "$LOGS/journal-test-rspec.log" | tr -cd '[:print:]\n'; exit 1; }
+  grep -a -E '^[0-9]+ examples' "$LOGS/journal-test-rspec.log"
 }
 
 # rspec tests of the Debian code of the date and time modules, and the SUSE

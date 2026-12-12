@@ -25,7 +25,7 @@ git -c advice.detachedHead=false checkout -q "$TAG"
 bash scripts/00-fetch-sources.sh
 export WORK=$DIR SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
 bash build.sh deps libyui libyui-ncurses devtools core ycp-ui-bindings ruby-bindings \
-  hardware-detection gems yast2 storage-compat network country ntp-client > /dev/null 2>&1 ||
+  hardware-detection gems yast2 storage-compat network country ntp-client   $(git grep -q '^step_journal()' build.sh && echo journal) > /dev/null 2>&1 ||
   { echo "build failed: see $DIR/logs"; exit 1; }
 
 # the release names the files with "." instead of "~"
