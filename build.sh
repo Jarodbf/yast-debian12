@@ -175,15 +175,37 @@ tidy_package() {
   chmod 0644 "$doc/copyright" "$doc/changelog.gz"
 }
 
-# make_deb <package> <version> <description> [<extra Depends>]
+# Menu entries of the YaST modules (/usr/share/applications/YaST2/*.desktop).
+# SUSE starts them with "xdg-su -c '/sbin/yast2 <module>'": Debian 12 has no
+# xdg-su, and only the ncurses interface is built. Debian way: the entry runs
+# "pkexec /usr/sbin/yast2 <module>" in a terminal (Terminal=true); pkexec asks
+# the desktop's polkit agent for authentication (polkit action of yast2-deb12,
+# see step_yast2). KDE's own su substitution (X-KDE-SubstituteUID) is dropped:
+# pkexec already runs YaST as root. The group entries (groups/, OnlyShowIn the
+# YaST control center) are not menu entries and are left as they are.
+fix_desktop_entries() {
+  local f
+  for f in "$1"/usr/share/applications/YaST2/*.desktop; do
+    [ -f "$f" ] && grep -q '^X-SuSE-YaST-Call=' "$f" || continue
+    sed -i -E -e 's|^Exec=xdg-su -c "(.*)"$|Exec=\1|' \
+      -e 's|^Exec=(/usr)?/sbin/yast2( .*)?$|Exec=pkexec /usr/sbin/yast2\2|' \
+      -e '/^(Terminal|X-KDE-SubstituteUID)=/d' -e '/^Exec=/a Terminal=true' "$f"
+    grep -qx 'Exec=pkexec /usr/sbin/yast2 [^ ]*.*' "$f" ||
+      { echo "$f: unexpected Exec line: $(grep '^Exec=' "$f")"; exit 1; }
+  done
+}
+
+# make_deb <package> <version> <description> [<extra Depends>] [<Recommends>]
 # - Depends computed by dpkg-shlibdeps + explicit dependencies
 # - DEBIAN/shlibs file generated for the libraries with a SONAME
 # - ldconfig trigger
+# - menu entries of the YaST modules started with pkexec (fix_desktop_entries)
 make_deb() {
-  local pkg=$1 ver=$2 desc=$3 extra=${4:-}
+  local pkg=$1 ver=$2 desc=$3 extra=${4:-} recommends=${5:-}
   local root=$STAGE/$pkg
   local deb=$DEBS/${pkg}_${ver}_amd64.deb
   mkdir -p "$root/DEBIAN"
+  fix_desktop_entries "$root"
   tidy_package "$pkg" "$ver"
 
   local elfs shdeps=""
@@ -224,6 +246,7 @@ make_deb() {
     echo "Maintainer: $MAINT"
     echo "Installed-Size: $(du -sk --exclude=DEBIAN "$root" | cut -f1)"
     [ -n "$depends" ] && echo "Depends: $depends"
+    [ -n "$recommends" ] && echo "Recommends: $recommends"
     echo "Section: admin"
     echo "Priority: optional"
     echo "Description: $desc"
@@ -421,8 +444,34 @@ EOS
     -e 's|^GenericName=.*|GenericName=Display log files (dpkg, apt, YaST)|' \
     -e 's|^X-SuSE-YaST-Keywords=.*|X-SuSE-YaST-Keywords=log,files,dpkg,apt,y2log|' \
     "$STAGE/yast2-deb12/usr/share/applications/YaST2/messages.desktop"
+  # Menu entries: "pkexec /usr/sbin/yast2 <module>" (see fix_desktop_entries).
+  # Administrator authentication each time (Debian: root, or a member of the
+  # sudo group); pkexec is recommended, not required (yast as root needs none)
+  install -d "$STAGE/yast2-deb12/usr/share/polkit-1/actions"
+  cat > "$STAGE/yast2-deb12/usr/share/polkit-1/actions/org.opensuse.yast.pkexec.yast2.policy" <<'EOS'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>YaST for Debian 12</vendor>
+  <action id="org.opensuse.yast.pkexec.yast2">
+    <description>Run YaST</description>
+    <message>Authentication is required to run the YaST system administration tool</message>
+    <icon_name>yast</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/sbin/yast2</annotate>
+  </action>
+</policyconfig>
+EOS
+  chmod 0644 "$STAGE/yast2-deb12/usr/share/polkit-1/actions/org.opensuse.yast.pkexec.yast2.policy"
   make_deb yast2-deb12 "$ver" "YaST - yast2 library (common modules, yast/yast2 scripts)" \
-    "yast2-ruby-bindings-deb12, yast2-ycp-ui-bindings-deb12, yast2-hardware-detection-deb12, libyui-ncurses-deb12, ruby-abstract-method-deb12, ruby-cheetah-deb12, ruby-cfa-deb12, augeas-lenses, ruby-augeas, ruby-nokogiri, ruby-simpleidn, gpg"
+    "yast2-ruby-bindings-deb12, yast2-ycp-ui-bindings-deb12, yast2-hardware-detection-deb12, libyui-ncurses-deb12, ruby-abstract-method-deb12, ruby-cheetah-deb12, ruby-cfa-deb12, augeas-lenses, ruby-augeas, ruby-nokogiri, ruby-simpleidn, gpg" \
+    "pkexec"
   install_deb "$DEBS/yast2-deb12_${ver}_amd64.deb"
 }
 

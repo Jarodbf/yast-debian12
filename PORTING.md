@@ -619,6 +619,28 @@ hand. Changes needed for a build from scratch, checked in a clean local containe
 - `build.sh check` also writes `logs/build-env.txt` (Debian packages of the build container and gem
   versions), attached to the releases as `BUILDENV.txt` with `MANIFEST.txt`.
 
+### Desktop menu entries: pkexec (2026-12-12, `~deb12+8`)
+The SUSE menu entries start the modules with `Exec=xdg-su -c "/sbin/yast2 <module>"`. Debian 12 has
+no `xdg-su` (not in its `xdg-utils`), so the entries did nothing when clicked; `yast`/`yast2` as root
+in a terminal worked. Only the ncurses interface is built, so the entries also need a terminal.
+- `build.sh` (`fix_desktop_entries`, called by `make_deb` for every package): each module entry
+  (`/usr/share/applications/YaST2/*.desktop` with `X-SuSE-YaST-Call`) gets
+  `Exec=pkexec /usr/sbin/yast2 <module>` and `Terminal=true`; `X-KDE-SubstituteUID` (KDE's own su,
+  log files entry) is removed. The build fails on any other `Exec` form. Group entries (`groups/`,
+  `OnlyShowIn=X-SuSE-YaST`) are not in the menus and stay as they are.
+- `yast2-deb12` ships the polkit action `org.opensuse.yast.pkexec.yast2`
+  (`/usr/share/polkit-1/actions/`, `exec.path` = `/usr/sbin/yast2`, `auth_admin` every time: root, or
+  a member of the `sudo` group with Debian's polkit rules), and **Recommends** `pkexec` (a server where
+  YaST is only run as root does not need it).
+- pkexec keeps `TERM` and the locale and drops `DISPLAY`: `yast2` starts in ncurses in the terminal.
+- Checked on the VM (KDE Plasma 5.27, `polkit-kde-agent-1`): `kioclient5 exec` (Plasma's launcher) and
+  `gtk-launch` (GLib, used by GNOME) open Konsole with `pkexec /usr/sbin/yast2 <module>` and the
+  "Authentication is required to run the YaST system administration tool" dialog. After authentication
+  (checked as root, which pkexec does not prompt), the 7 entries open their screens: lan, host,
+  timezone, ntp-client, journal, view_anymsg, services-manager.
+- `scripts/21-install-test.sh` checks the `Exec`/`Terminal` lines of every entry and the polkit
+  action (28 checks).
+
 ### Services Manager: systemd (2026-12-12, `~deb12+8`)
 - New package `yast2-services-manager-deb12` from yast-services-manager (`SLE-15-SP6`, used unchanged): it
   only talks to systemd, through `systemctl` and the `Yast2::Systemd` classes of yast2. Depends on

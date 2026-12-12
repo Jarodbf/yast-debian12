@@ -5,7 +5,8 @@
 #
 # 1. apt installs the packages (all but yast2-devtools-deb12, as the README says):
 #    their Depends must be enough on a system that never had YaST;
-# 2. command line: yast lan / dns / routing / timezone;
+# 2. menu entries (pkexec in a terminal) and their polkit action;
+#    command line: yast lan / dns / routing / timezone;
 # 3. screens (ncurses, in tmux): yast2 lan, yast2 timezone, yast2 ntp-client,
 #    yast2 journal (system log), yast2 view_anymsg (log files),
 #    yast2 services-manager (systemd units);
@@ -41,6 +42,16 @@ mapfile -t pkgs < <(ls "$DEBS"/*.deb | grep -v yast2-devtools-deb12)
 check "apt installs ${#pkgs[@]} packages and their dependencies" \
   apt-get install -y -qq --no-install-recommends "${pkgs[@]}"
 apt-get install -y -qq --no-install-recommends tmux >/dev/null
+
+# menu entries: "pkexec /usr/sbin/yast2 <module>" in a terminal (no xdg-su on Debian)
+check "menu entries start YaST with pkexec in a terminal" bash -c 'n=0
+  for f in $(grep -l "^X-SuSE-YaST-Call=" /usr/share/applications/YaST2/*.desktop); do
+    grep -q "^Exec=pkexec /usr/sbin/yast2 [a-z_-]" "$f" && grep -qx "Terminal=true" "$f" &&
+      ! grep -q "xdg-su\|X-KDE-SubstituteUID" "$f" || { echo "$f"; exit 1; }
+    n=$((n + 1))
+  done; [ "$n" -gt 0 ]'
+check "polkit action for /usr/sbin/yast2" grep -q '>/usr/sbin/yast2<' \
+  /usr/share/polkit-1/actions/org.opensuse.yast.pkexec.yast2.policy
 
 check "yast lan list" bash -c 'yast lan list 2>&1 | grep -q bootproto'
 check "yast dns list" bash -c 'yast dns list 2>&1 | grep -q "Name Servers"'

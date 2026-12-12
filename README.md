@@ -223,6 +223,12 @@ yast <module> help   # the command line of a module, e.g. yast lan help
 | Services Manager | `yast2 services-manager` | none: use `systemctl` |
 | Log files (dpkg, apt, YaST) | `yast2 view_anymsg` | none |
 
+From a desktop (GNOME, KDE Plasma, Xfce…), each module also has an entry in the applications menu
+(System / Settings). It opens the text interface in a terminal window and asks for the administrator
+password first, with **pkexec** (polkit), Debian's standard way to run a program as root from the
+desktop: the root password, or your own if you are in the `sudo` group. `pkexec` is a recommended
+package of `yast2-deb12`, installed by apt by default.
+
 Network: YaST detects which tool manages the network (ifupdown or NetworkManager). To switch from one to
 the other, use **Global Options → Network Setup Method** in `yast2 lan`.
 
