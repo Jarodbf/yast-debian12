@@ -24,6 +24,8 @@
 #   time-test       rspec tests of the Debian code of country and ntp-client
 #   journal         yast-journal (systemd journal, unchanged) -> yast2-journal-deb12
 #   journal-test    rspec tests of yast-journal
+#   services-manager yast-services-manager (systemd, unchanged) -> yast2-services-manager-deb12
+#   services-manager-test rspec tests of yast-services-manager
 #   check           checks of the .deb files (lintian, line endings) + SHA256SUMS
 #
 # Layout:
@@ -41,7 +43,7 @@ STAGE=$B/stage
 DEBS=$WORK/debs
 LOGS=$WORK/logs
 BRANCH=SLE-15-SP6
-DEBREV="~deb12+7"            # Debian version suffix of our packages
+DEBREV="~deb12+8"            # Debian version suffix of our packages
 MAINT="Jarod Boulanger-Flémal <admin@oui6.be>"
 JOBS=$(nproc)
 
@@ -104,6 +106,7 @@ declare -A PKG_LICENSE=(
   [yast2-country-deb12]="GPL-2.0-only|https://github.com/yast/yast-country"
   [yast2-ntp-client-deb12]="GPL-2.0-only|https://github.com/yast/yast-ntp-client"
   [yast2-journal-deb12]="GPL-2.0-only OR GPL-3.0-only|https://github.com/yast/yast-journal"
+  [yast2-services-manager-deb12]="GPL-2.0-or-later|https://github.com/yast/yast-services-manager"
   [yast2-storage-compat-deb12]="GPL-2.0-only|YaST Debian 12 port (compat/y2storage)"
   [ruby-cfa-deb12]="LGPL-3.0-only|https://rubygems.org/gems/cfa"
   [ruby-cheetah-deb12]="MIT|https://rubygems.org/gems/cheetah"
@@ -412,7 +415,12 @@ EOS
   # No /var/log/messages on Debian (no syslog daemon by default): the system log
   # is read with the journal module (yast2-journal-deb12); the file viewer entry
   # becomes "Log Files" (dpkg, apt, YaST logs), without the SUSE file argument
-  sed -i -e 's|^Exec=.*|Exec=/usr/sbin/yast2 view_anymsg|'     -e 's|^X-SuSE-YaST-Argument=.*|X-SuSE-YaST-Argument=|'     -e 's|^Name=.*|Name=Log Files|'     -e 's|^GenericName=.*|GenericName=Display log files (dpkg, apt, YaST)|'     -e 's|^X-SuSE-YaST-Keywords=.*|X-SuSE-YaST-Keywords=log,files,dpkg,apt,y2log|'     "$STAGE/yast2-deb12/usr/share/applications/YaST2/messages.desktop"
+  sed -i -e 's|^Exec=.*|Exec=/usr/sbin/yast2 view_anymsg|' \
+    -e 's|^X-SuSE-YaST-Argument=.*|X-SuSE-YaST-Argument=|' \
+    -e 's|^Name=.*|Name=Log Files|' \
+    -e 's|^GenericName=.*|GenericName=Display log files (dpkg, apt, YaST)|' \
+    -e 's|^X-SuSE-YaST-Keywords=.*|X-SuSE-YaST-Keywords=log,files,dpkg,apt,y2log|' \
+    "$STAGE/yast2-deb12/usr/share/applications/YaST2/messages.desktop"
   make_deb yast2-deb12 "$ver" "YaST - yast2 library (common modules, yast/yast2 scripts)" \
     "yast2-ruby-bindings-deb12, yast2-ycp-ui-bindings-deb12, yast2-hardware-detection-deb12, libyui-ncurses-deb12, ruby-abstract-method-deb12, ruby-cheetah-deb12, ruby-cfa-deb12, augeas-lenses, ruby-augeas, ruby-nokogiri, ruby-simpleidn, gpg"
   install_deb "$DEBS/yast2-deb12_${ver}_amd64.deb"
@@ -522,6 +530,26 @@ step_journal-test() {
   grep -a -E '^[0-9]+ examples' "$LOGS/journal-test-rspec.log"
 }
 
+# Services manager: yast-services-manager drives systemd (systemctl and the
+# Yast2::Systemd classes of yast2), which Debian uses too: used unchanged.
+# Depends on the journal module for its "Show Log" button.
+step_services-manager() {
+  sync_src yast-services-manager
+  local ver; ver=$(spec_version "$B/yast-services-manager")$DEBREV
+  local root=$STAGE/yast2-services-manager-deb12
+  rm -rf "${root:?}"
+  ( cd "$B/yast-services-manager" && rake install DESTDIR="$root" )
+  make_deb yast2-services-manager-deb12 "$ver" "YaST - systemd services manager" "yast2-deb12, yast2-journal-deb12, systemd"
+  install_deb "$DEBS/yast2-services-manager-deb12_${ver}_amd64.deb"
+}
+
+step_services-manager-test() {
+  sync_src yast-services-manager
+  ( cd "$B/yast-services-manager" && TERM=${TERM:-xterm} rspec test/*_test.rb test/*/*_test.rb > "$LOGS/services-manager-test-rspec.log" 2>&1 ) ||
+    { tail -40 "$LOGS/services-manager-test-rspec.log" | tr -cd '[:print:]\n'; exit 1; }
+  grep -a -E '^[0-9]+ examples' "$LOGS/services-manager-test-rspec.log"
+}
+
 # rspec tests of the Debian code of the date and time modules, and the SUSE
 # tests (SUSE mode, see test_helper.rb of yast-ntp-client)
 step_time-test() {
@@ -611,7 +639,7 @@ step_smoke() {
 
 # --------------------------------------------------------------------------
 
-[ $# -gt 0 ] || { sed -n '2,25p' "$0"; exit 1; }
+[ $# -gt 0 ] || { sed -n '2,30p' "$0"; exit 1; }
 for s in "$@"; do
   declare -F "step_$s" >/dev/null || { echo "Unknown step: $s"; exit 1; }
 done

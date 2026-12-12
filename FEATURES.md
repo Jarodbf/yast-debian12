@@ -6,6 +6,7 @@ special setup, using what Debian uses by default. One part per module:
 - [Network module](#network-module-yast2-lan) (`yast2 lan`, `yast dns`, `yast routing`, `yast2 host`)
 - [Date and time modules](#date-and-time-modules-yast2-timezone-yast2-ntp-client) (`yast2 timezone`, `yast2 ntp-client`)
 - [System log](#system-log-yast2-journal-yast2-view_anymsg) (`yast2 journal`, `yast2 view_anymsg`)
+- [Services Manager](#services-manager-yast2-services-manager) (`yast2 services-manager`)
 
 Legend:
 - ✅ **VM**: works, checked for real on the VM (configuration applied, and reboot when stated)
@@ -216,6 +217,24 @@ Ported on 2026-12-12. Debian 12 installs no syslog daemon by default: there is n
 | `/var/log/messages` missing (SUSE default) | ✅ tests | the viewer offers the journal module, which apt now finds (`yast2-journal` → `yast2-journal-deb12`); before: "Unable to locate package yast2-journal" |
 | `yast journal` command line | — | none on SUSE either: `journalctl` |
 
+## Services Manager (`yast2 services-manager`)
+
+Ported on 2026-12-12. yast-services-manager drives systemd (`systemctl` and the `Yast2::Systemd` classes of
+yast2), Debian's init system too: used unchanged (`yast2-services-manager-deb12`). Checked on the VM with a test
+unit created for the purpose, every change confirmed with `systemctl is-active` / `is-enabled`.
+
+| Feature | Status | Notes |
+|---|---|---|
+| List of services: start mode, state, description | ✅ VM | `systemctl list-unit-files` / `list-units` |
+| Start / Stop (applied with Apply or OK) | ✅ VM | summary of changes, then "Apply all changes?" |
+| Start mode: On Boot / Manually / On Demand | ✅ VM | On Demand only for services with a socket unit |
+| Show Details | ✅ VM | `systemctl status` |
+| Show Log | ✅ VM | opens the journal module, filtered on the unit (hence the dependency on `yast2-journal-deb12`) |
+| Default system target | ✅ VM | read; list from systemd (targets with `AllowIsolate=yes`); not changed during the tests |
+| Control center entry (group System) | ✅ VM | |
+| Cancel asks "Really abort?" | ✅ install test | |
+| `yast services-manager` command line | — | none on SUSE either: `systemctl` |
+
 ## Work done, in order
 
 1. ~~**DNS**~~: done on 2026-12-04 (`scripts/09-dns-tests.sh`, 18 checks OK on the VM).
@@ -246,3 +265,5 @@ Ported on 2026-12-12. Debian 12 installs no syslog daemon by default: there is n
     "Date and time modules".
 15. ~~**System log**~~: done on 2026-12-12 (`yast2-journal-deb12`, log files viewer with Debian's files; installation
     test on a fresh Debian 12 and the control center on the VM).
+16. ~~**Services Manager**~~: done on 2026-12-12 (`yast2-services-manager-deb12`, yast-services-manager unchanged;
+    start, stop, start mode, details and log of a test unit on the VM; installation test).

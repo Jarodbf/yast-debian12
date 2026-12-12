@@ -14,6 +14,7 @@ with YaST stays a plain Debian machine, which you can keep managing with the usu
 | Date and time | `yast2 timezone` | time zone and hardware clock with **timedatectl** |
 | NTP configuration | `yast2 ntp-client` | **systemd-timesyncd**, Debian's default time service |
 | System log | `yast2 journal` | reads the **systemd journal** (Debian keeps no `/var/log/messages`) |
+| Services Manager | `yast2 services-manager` | starts, stops and enables **systemd** services, sets the default target |
 
 Every module is checked on a Debian 12 virtual machine and on a physical PC.
 [FEATURES.md](FEATURES.md) lists the features of each module and how they were checked;
@@ -22,7 +23,7 @@ The other YaST modules are not ported yet (see below). The interface is in Engli
 
 ## What is ported
 
-The **network**, **date and time** and **system log** modules are ported so far, with the YaST foundation they need.
+The **network**, **date and time**, **system log** and **services manager** modules are ported so far, with the YaST foundation they need.
 
 ✅ ported and tested on Debian 12 · ❌ not ported · — SUSE only, no point on Debian
 
@@ -42,7 +43,7 @@ The **network**, **date and time** and **system log** modules are ported so far,
 | Software | Online update, add-on products, registration | yast2-online-update, yast2-add-on, yast2-registration | — SUSE only |
 | System | Boot loader (GRUB 2) | yast2-bootloader | ❌ |
 | System | Partitioner | yast2-storage-ng | ❌ |
-| System | Services Manager (systemd) | yast2-services-manager | ❌ |
+| System | Services Manager (systemd) | yast2-services-manager | ✅ unchanged: Debian uses systemd too |
 | System | Date and time | yast2-country | ✅ timedatectl |
 | System | Language, keyboard | yast2-country | ❌ |
 | System | System log (systemd journal) | yast2-journal | ✅ unchanged: journalctl is Debian's default too |
@@ -160,6 +161,7 @@ sudo apt install ./libyui-*.deb ./ruby-*.deb ./yast2-*.deb
 | `ruby-cfa-deb12`, `ruby-cheetah-deb12`, `ruby-abstract-method-deb12` | Ruby gems missing from Debian 12 |
 | `yast2-ntp-client-deb12` | time synchronization (`yast2 ntp-client`, systemd-timesyncd) |
 | `yast2-journal-deb12` | system log viewer (`yast2 journal`, systemd journal) |
+| `yast2-services-manager-deb12` | systemd services (`yast2 services-manager`) |
 | `yast2-country-deb12` | time zone, hardware clock, date and time (`yast2 timezone`) |
 | `yast2-storage-compat-deb12` | a small stand-in for SUSE's storage library |
 
@@ -218,6 +220,7 @@ yast <module> help   # the command line of a module, e.g. yast lan help
 | Date and time | `yast2 timezone` | `yast timezone summary` |
 | NTP configuration | `yast2 ntp-client` | none: use `timedatectl` |
 | System log (systemd journal) | `yast2 journal` | none: use `journalctl` |
+| Services Manager | `yast2 services-manager` | none: use `systemctl` |
 | Log files (dpkg, apt, YaST) | `yast2 view_anymsg` | none |
 
 Network: YaST detects which tool manages the network (ifupdown or NetworkManager). To switch from one to
@@ -242,7 +245,7 @@ bash scripts/00-fetch-sources.sh
 docker run -dit --name yast-deb12 --privileged -v "$PWD:/work" debian:12
 docker exec yast-deb12 bash /work/build.sh deps libyui libyui-ncurses devtools core \
   ycp-ui-bindings ruby-bindings hardware-detection gems yast2 storage-compat network \
-  country ntp-client journal
+  country ntp-client journal services-manager
 ```
 
 The YaST sources are in `src/`, one Git repository per component. The components changed for

@@ -619,6 +619,14 @@ hand. Changes needed for a build from scratch, checked in a clean local containe
 - `build.sh check` also writes `logs/build-env.txt` (Debian packages of the build container and gem
   versions), attached to the releases as `BUILDENV.txt` with `MANIFEST.txt`.
 
+### Services Manager: systemd (2026-12-12, `~deb12+8`)
+- New package `yast2-services-manager-deb12` from yast-services-manager (`SLE-15-SP6`, used unchanged): it
+  only talks to systemd, through `systemctl` and the `Yast2::Systemd` classes of yast2. Depends on
+  `yast2-journal-deb12` for its "Show Log" button. 218 rspec examples (`build.sh services-manager-test`).
+- Checked on the VM with a throw-away unit: Start, Stop, start mode On Boot / Manually, Apply, details, log.
+- `scripts/21-install-test.sh` opens it too. In a plain container systemd is not running: the list is empty
+  there, so the install test checks the services list only when `/run/systemd/system` exists.
+
 ### System log: systemd journal (2026-12-12, `~deb12+7`)
 The control center entry "System Log" opened `yast2 view_anymsg /var/log/messages`. Debian 12 has no
 syslog daemon by default (rsyslog is optional), so the file does not exist; YaST then offered to install

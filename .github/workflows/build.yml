@@ -60,10 +60,10 @@ jobs:
         run: >
           bash build.sh deps libyui libyui-ncurses devtools core ycp-ui-bindings
           ruby-bindings hardware-detection gems yast2 storage-compat network
-          country ntp-client journal
+          country ntp-client journal services-manager
 
       - name: Tests
-        run: bash build.sh network-test time-test journal-test
+        run: bash build.sh network-test time-test journal-test services-manager-test
 
       - name: Checks and SHA256SUMS
         run: |

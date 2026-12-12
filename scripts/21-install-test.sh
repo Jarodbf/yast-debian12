@@ -7,7 +7,8 @@
 #    their Depends must be enough on a system that never had YaST;
 # 2. command line: yast lan / dns / routing / timezone;
 # 3. screens (ncurses, in tmux): yast2 lan, yast2 timezone, yast2 ntp-client,
-#    yast2 journal (system log), yast2 view_anymsg (log files);
+#    yast2 journal (system log), yast2 view_anymsg (log files),
+#    yast2 services-manager (systemd units);
 #    systemd-timesyncd is missing from a minimal container: the NTP module must
 #    offer to install it, and install it with apt;
 # 4. apt purge: no file of the packages left.
@@ -76,6 +77,23 @@ if ls "$DEBS"/yast2-journal-deb12_*.deb >/dev/null 2>&1; then
   check "yast2 view_anymsg: no /var/log/messages" bash -c '! tmux capture-pane -p -t view_anymsg | grep -q /var/log/messages'
   tmux send-keys -t view_anymsg M-o
   check "yast2 view_anymsg: closed by OK" screen view_anymsg "exit=" 30
+fi
+
+if ls "$DEBS"/yast2-services-manager-deb12_*.deb >/dev/null 2>&1; then
+  start services-manager
+  check "yast2 services-manager: Services Manager" screen services-manager "Services Manager"
+  check "yast2 services-manager: Default System Target" screen services-manager "Default System Target"
+  # the list needs a running systemd: not in a plain container
+  if [ -d /run/systemd/system ]; then
+    check "yast2 services-manager: lists systemd services" screen services-manager "dbus" 60
+  fi
+  # keys are ignored while the services are read: press Cancel until it asks
+  check "yast2 services-manager: asks Really abort?" bash -c 'for i in $(seq 12); do
+    tmux send-keys -t services-manager F9; sleep 5
+    tmux capture-pane -p -t services-manager | grep -q "Really abort" && exit 0
+  done; exit 1'
+  tmux send-keys -t services-manager F10
+  check "yast2 services-manager: closed by Cancel" screen services-manager "exit=" 30
 fi
 tmux kill-server 2>/dev/null
 
