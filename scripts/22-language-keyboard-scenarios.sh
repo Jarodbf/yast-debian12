@@ -27,7 +27,8 @@ cp -a /etc/default/keyboard /etc/default/locale /etc/locale.gen "$SAVE/"
 
 # --- keyboard ---
 check "keyboard summary: english-us" bash -c 'yast keyboard summary 2>&1 | grep -q "english-us"'
-check "keyboard list: 50 layouts" bash -c '[ "$(yast keyboard list 2>&1 | grep -c "(")" -eq 50 ]'
+check "keyboard list: every XKB layout and variant (more than 500)" bash -c '[ "$(yast keyboard list 2>&1 | grep -c "(")" -gt 500 ]'
+check "keyboard list: XKB variants (be-oss, fr-bepo)" bash -c 'l=$(yast keyboard list 2>&1); for c in be-oss fr-bepo; do echo "$l" | grep -q "^$c " || exit 1; done'
 
 yast keyboard set layout=french-ch >/dev/null 2>&1
 check "french-ch: XKBLAYOUT=ch" test "$(kbd XKBLAYOUT)" = ch
@@ -42,6 +43,15 @@ yast keyboard set layout=russian >/dev/null 2>&1
 check "russian: XKBLAYOUT=ru,us (Latin fallback)" test "$(kbd XKBLAYOUT)" = "ru,us"
 check "russian: Alt+Shift switch" bash -c 'grep -q "grp:alt_shift_toggle" /etc/default/keyboard'
 check "russian: summary" bash -c 'yast keyboard summary 2>&1 | grep -q "russian"'
+
+yast keyboard set layout=be-oss >/dev/null 2>&1
+check "be-oss (XKB only): XKBLAYOUT=be" test "$(kbd XKBLAYOUT)" = be
+check "be-oss (XKB only): XKBVARIANT=oss" test "$(kbd XKBVARIANT)" = oss
+check "be-oss (XKB only): switch option removed" bash -c '! grep -q "grp:" /etc/default/keyboard'
+check "be-oss (XKB only): summary" bash -c 'yast keyboard summary 2>&1 | grep -q "be-oss"'
+
+yast keyboard set layout=am >/dev/null 2>&1
+check "am (XKB only, Armenian): XKBLAYOUT=am,us" test "$(kbd XKBLAYOUT)" = "am,us"
 
 yast keyboard set layout=english-us >/dev/null 2>&1
 check "english-us: XKBLAYOUT=us" test "$(kbd XKBLAYOUT)" = us

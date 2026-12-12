@@ -223,7 +223,7 @@ yast <module> help   # the command line of a module, e.g. yast lan help
 | Date and time | `yast2 timezone` | `yast timezone summary` |
 | NTP configuration | `yast2 ntp-client` | none: use `timedatectl` |
 | Language | `yast2 language` | `yast language summary`, `yast language set lang=fr_BE languages=fr_BE,en_US` |
-| Keyboard layout | `yast2 keyboard` | `yast keyboard summary`, `yast keyboard set layout=french-ch` |
+| Keyboard layout | `yast2 keyboard` | `yast keyboard summary`, `yast keyboard set layout=french-ch`, `yast keyboard set layout=be-oss` |
 | System log (systemd journal) | `yast2 journal` | none: use `journalctl` |
 | Services Manager | `yast2 services-manager` | none: use `systemctl` |
 | Log files (dpkg, apt, YaST) | `yast2 view_anymsg` | none |

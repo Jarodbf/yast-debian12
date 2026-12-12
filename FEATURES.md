@@ -207,7 +207,7 @@ the VM with `scripts/19-time-scenarios.rb` (53 checks) and on a fresh Debian 12 
 
 Ported on 2026-12-12, in `yast2-country-deb12`. SUSE writes `/etc/sysconfig/language`, installs language
 packages with libzypp and uses console keymaps (`localectl set-keymap`, `/etc/vconsole.conf`); Debian has
-none of these. Checked on the VM with `scripts/22-language-keyboard-scenarios.sh` (33 PASS, original files
+none of these. Checked on the VM with `scripts/22-language-keyboard-scenarios.sh` (39 PASS, original files
 restored) and in the screens.
 
 | Feature | Status | Notes |
@@ -221,8 +221,8 @@ restored) and in the screens.
 | Keyboard layout | ✅ VM | `localectl --no-convert set-x11-keymap`: `/etc/default/keyboard`, read by graphical sessions and by console-setup; no `/etc/vconsole.conf` |
 | Text console | ✅ VM | reloaded at once (`keyboard-setup.service`, as at boot) |
 | Preview while choosing | ✅ VM | keymap compiled with `ckbcomp` (console-setup) and loaded with `loadkeys`; Cancel restores the previous one |
-| Non-Latin layouts (Russian, Greek, Arabic…) | ✅ VM | a `us` layout is added, Alt+Shift switches, as the Debian installer does |
-| 50 YaST layouts | ✅ tests | converted to XKB layout and variant (`ch-fr` → `ch` + `fr`) and checked against `/usr/share/X11/xkb/rules/evdev.lst` |
+| Non-Latin layouts (Russian, Greek, Armenian…) | ✅ VM | a `us` layout is added, Alt+Shift switches, as the Debian installer does (same list of layouts as keyboard-configuration) |
+| Layouts offered | ✅ VM | every XKB layout and variant of Debian (578: `be-oss`, `fr-bepo`, `ch-legacy`…), not only the 50 of YaST; the YaST ones are converted to XKB (`ch-fr` → `ch` + `fr`), the others are named by XKB (translated by xkb-data when YaST runs in another language) |
 | Model and options of `/etc/default/keyboard` | ✅ VM | kept |
 | Console font | — | console-setup chooses it from the locale (`/etc/default/console-setup`); YaST no longer writes one |
 | Adapt keyboard / time zone to the language | ✅ screen | the check boxes of SUSE, unchanged |
