@@ -207,15 +207,16 @@ the VM with `scripts/19-time-scenarios.rb` (53 checks) and on a fresh Debian 12 
 
 Ported on 2026-12-12, in `yast2-country-deb12`. SUSE writes `/etc/sysconfig/language`, installs language
 packages with libzypp and uses console keymaps (`localectl set-keymap`, `/etc/vconsole.conf`); Debian has
-none of these. Checked on the VM with `scripts/22-language-keyboard-scenarios.sh` (31 PASS, original files
+none of these. Checked on the VM with `scripts/22-language-keyboard-scenarios.sh` (33 PASS, original files
 restored) and in the screens.
 
 | Feature | Status | Notes |
 |---|---|---|
-| Primary language | ✅ VM | locale generated if needed, then `localectl set-locale`, which Debian writes to `/etc/default/locale`; `LANGUAGE` follows (`fr_FR:fr`) |
+| Languages offered | ✅ VM | every UTF-8 locale of Debian (318: `fr_BE`, `nl_BE`, `de_AT`, `ca_ES@valencia`…), not only the ~60 of YaST; names from glibc ("French (Belgium)"), time zone suggested from `zone.tab` |
+| Primary language | ✅ VM | locale generated if needed, then `localectl set-locale`, which Debian writes to `/etc/default/locale`; `LANGUAGE` follows (`fr_BE:fr`) |
 | Secondary languages | ✅ VM | their locales are generated (`/etc/locale.gen`, `locale-gen`); unticked ones are commented out again |
 | Previous primary language | ✅ VM | its locale stays generated (users may still use it) |
-| Locales YaST does not list | ✅ tests | never touched |
+| Non-UTF-8 locales (`fr_FR ISO-8859-1`…) | ✅ tests | never touched |
 | Language packages (SUSE) | — | none on Debian: translations come with each package |
 | Keyboard layout | ✅ VM | `localectl --no-convert set-x11-keymap`: `/etc/default/keyboard`, read by graphical sessions and by console-setup; no `/etc/vconsole.conf` |
 | Text console | ✅ VM | reloaded at once (`keyboard-setup.service`, as at boot) |

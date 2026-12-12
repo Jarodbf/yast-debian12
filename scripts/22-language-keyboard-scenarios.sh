@@ -49,20 +49,22 @@ check "english-us: switch option removed" bash -c '! grep -q "grp:" /etc/default
 
 # --- language ---
 check "language summary: en_US" bash -c 'yast language summary 2>&1 | grep -q "en_US"'
+check "language list: Debian locales (fr_BE, de_AT, nl_BE)" bash -c 'l=$(yast language list 2>&1); for c in fr_BE de_AT nl_BE; do echo "$l" | grep -q "^$c "|| exit 1; done'
+check "language list: more than 300 languages" bash -c '[ "$(yast language list 2>&1 | grep -c "^[a-z]")" -gt 300 ]'
 
-yast language set lang=fr_FR >/dev/null 2>&1
-check "fr_FR: in /etc/locale.gen" gen fr_FR.UTF-8
-check "fr_FR: generated (locale -a)" bash -c 'locale -a | grep -qx fr_FR.utf8'
-check "fr_FR: LANG in /etc/default/locale" test "$(loc LANG)" = fr_FR.UTF-8
-check "fr_FR: LANGUAGE follows" test "$(loc LANGUAGE)" = "fr_FR:fr"
-check "fr_FR: previous primary en_US kept" gen en_US.UTF-8
-check "fr_FR: localectl sees it" bash -c 'localectl status | grep -q "LANG=fr_FR.UTF-8"'
-check "fr_FR: summary" bash -c 'yast language summary 2>&1 | grep -q "fr_FR"'
+yast language set lang=fr_BE >/dev/null 2>&1
+check "fr_BE: in /etc/locale.gen" gen fr_BE.UTF-8
+check "fr_BE: generated (locale -a)" bash -c 'locale -a | grep -qx fr_BE.utf8'
+check "fr_BE: LANG in /etc/default/locale" test "$(loc LANG)" = fr_BE.UTF-8
+check "fr_BE: LANGUAGE follows" test "$(loc LANGUAGE)" = "fr_BE:fr"
+check "fr_BE: previous primary en_US kept" gen en_US.UTF-8
+check "fr_BE: localectl sees it" bash -c 'localectl status | grep -q "LANG=fr_BE.UTF-8"'
+check "fr_BE: summary" bash -c 'yast language summary 2>&1 | grep -q "fr_BE"'
 
-yast language set lang=fr_FR languages=fr_FR,de_DE,en_US >/dev/null 2>&1
+yast language set lang=fr_BE languages=fr_BE,de_DE,en_US >/dev/null 2>&1
 check "secondary de_DE: generated" bash -c 'locale -a | grep -qx de_DE.utf8'
 
-yast language set lang=en_US languages=en_US,fr_FR >/dev/null 2>&1
+yast language set lang=en_US languages=en_US,fr_BE >/dev/null 2>&1
 check "de_DE removed from the secondary languages: commented out" bash -c 'grep -q "^# de_DE.UTF-8 UTF-8" /etc/locale.gen'
 check "de_DE: no longer generated" bash -c '! locale -a | grep -qx de_DE.utf8'
 check "back to en_US: LANG" test "$(loc LANG)" = en_US.UTF-8

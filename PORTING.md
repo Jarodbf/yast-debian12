@@ -644,10 +644,14 @@ in a terminal worked. Only the ncurses interface is built, so the entries also n
 ### Language and keyboard: locales and keyboard-configuration (2026-12-12, `~deb12+9`)
 yast-country (`debian12` branch), the rest of the package after the time zone:
 - **Language**: `Language.rb` reads `/etc/default/locale` directly (no ruby-dbus) and takes the
-  installed languages from the UTF-8 locales of `/etc/locale.gen`; `Save` generates the locales of the
+  installed languages from the UTF-8 locales of `/etc/locale.gen`. The list of languages is every UTF-8
+  locale of `/usr/share/i18n/SUPPORTED` (318), not only the ~60 files of YaST: the YaST entries keep
+  their translated names, the others get theirs from the glibc locale definition (`language`,
+  `territory`, `lang_name`, `country_name`) and their time zone from `/usr/share/zoneinfo/zone.tab`;
+  the exact glibc name is written (`ca_ES.UTF-8@valencia`, `aa_ER@saaho`); `Save` generates the locales of the
   primary and secondary languages (`y2country/debian_locales.rb`: uncomment or append in
   `/etc/locale.gen`, `locale-gen`), comments out the removed secondary ones (never the previous primary,
-  never a locale YaST does not list), then `localectl set-locale` (Debian: `/etc/default/locale`),
+  never a non-UTF-8 locale), then `localectl set-locale` (Debian: `/etc/default/locale`),
   `LANGUAGE` updated with `LANG`. No language packages: `PackagesModified` is false, `select_language`
   does not load the libzypp modules (Pkg, PackageSlideShow, SlideShow, PackagesUI).
 - **Keyboard**: `y2keyboard/debian_xkb.rb` converts the YaST codes (named after XKB: `ch-fr`) to XKB
@@ -660,9 +664,9 @@ yast-country (`debian12` branch), the rest of the package after the time zone:
   restart.
 - Package `yast2-country-deb12` now ships everything but the Perl YaPI module; depends on `locales`,
   `keyboard-configuration`, `console-setup`, `xkb-data`.
-- Tests: `build.sh language-test` (219 examples, Debian ones tagged `debian: true`); one SUSE example is
+- Tests: `build.sh language-test` (224 examples, Debian ones tagged `debian: true`); one SUSE example is
   left out, it compares the YaST keyboards with Debian's older `kbd-model-map`, unused on Debian.
-- VM: `scripts/22-language-keyboard-scenarios.sh`, 31 checks, restores the original files.
+- VM: `scripts/22-language-keyboard-scenarios.sh`, 33 checks, restores the original files.
 
 ### Services Manager: systemd (2026-12-12, `~deb12+8`)
 - New package `yast2-services-manager-deb12` from yast-services-manager (`SLE-15-SP6`, used unchanged): it
