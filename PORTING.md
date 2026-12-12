@@ -660,7 +660,7 @@ yast-country (`debian12` branch), the rest of the package after the time zone:
   578 in all): code and alias `layout[-variant]` (`be-oss`), name from XKB, translated with the
   `xkeyboard-config` messages of xkb-data. `DebianStrategy` writes with `localectl --no-convert set-x11-keymap` (Debian's localed writes
   `/etc/default/keyboard`; `--no-convert` avoids an `/etc/vconsole.conf` Debian does not use), keeps
-  the model and the options, adds `us` + Alt+Shift to non-Latin layouts (the list of keyboard-configuration), and reloads the console with
+  the model and the options, puts `us` first + Alt+Shift for non-Latin layouts (`us,ru`, as the Debian installer) (the list of keyboard-configuration), and reloads the console with
   `keyboard-setup.service`. The preview while choosing compiles the keymap with `ckbcomp | loadkeys`.
 - **Console**: `Console.Save` does nothing on Debian (console-setup picks the font); no `kbd` service
   restart.

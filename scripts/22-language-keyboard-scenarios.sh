@@ -40,7 +40,7 @@ check "french-ch: console reloaded" systemctl is-active keyboard-setup.service
 check "french-ch: summary" bash -c 'yast keyboard summary 2>&1 | grep -q "french-ch"'
 
 yast keyboard set layout=russian >/dev/null 2>&1
-check "russian: XKBLAYOUT=ru,us (Latin fallback)" test "$(kbd XKBLAYOUT)" = "ru,us"
+check "russian: XKBLAYOUT=us,ru (Latin layout first, as the Debian installer)" test "$(kbd XKBLAYOUT)" = "us,ru"
 check "russian: Alt+Shift switch" bash -c 'grep -q "grp:alt_shift_toggle" /etc/default/keyboard'
 check "russian: summary" bash -c 'yast keyboard summary 2>&1 | grep -q "russian"'
 
@@ -51,7 +51,7 @@ check "be-oss (XKB only): switch option removed" bash -c '! grep -q "grp:" /etc/
 check "be-oss (XKB only): summary" bash -c 'yast keyboard summary 2>&1 | grep -q "be-oss"'
 
 yast keyboard set layout=am >/dev/null 2>&1
-check "am (XKB only, Armenian): XKBLAYOUT=am,us" test "$(kbd XKBLAYOUT)" = "am,us"
+check "am (XKB only, Armenian): XKBLAYOUT=us,am" test "$(kbd XKBLAYOUT)" = "us,am"
 
 yast keyboard set layout=english-us >/dev/null 2>&1
 check "english-us: XKBLAYOUT=us" test "$(kbd XKBLAYOUT)" = us

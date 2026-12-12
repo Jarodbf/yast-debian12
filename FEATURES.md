@@ -221,7 +221,7 @@ restored) and in the screens.
 | Keyboard layout | ✅ VM | `localectl --no-convert set-x11-keymap`: `/etc/default/keyboard`, read by graphical sessions and by console-setup; no `/etc/vconsole.conf` |
 | Text console | ✅ VM | reloaded at once (`keyboard-setup.service`, as at boot) |
 | Preview while choosing | ✅ VM | keymap compiled with `ckbcomp` (console-setup) and loaded with `loadkeys`; Cancel restores the previous one |
-| Non-Latin layouts (Russian, Greek, Armenian…) | ✅ VM | a `us` layout is added, Alt+Shift switches, as the Debian installer does (same list of layouts as keyboard-configuration) |
+| Non-Latin layouts (Russian, Greek, Armenian…) | ✅ VM | a `us` layout is put first (`us,ru`), Alt+Shift switches, as the Debian installer does (same list of layouts as keyboard-configuration) |
 | Layouts offered | ✅ VM | every XKB layout and variant of Debian (578: `be-oss`, `fr-bepo`, `ch-legacy`…), not only the 50 of YaST; the YaST ones are converted to XKB (`ch-fr` → `ch` + `fr`), the others are named by XKB (translated by xkb-data when YaST runs in another language) |
 | Model and options of `/etc/default/keyboard` | ✅ VM | kept |
 | Console font | — | console-setup chooses it from the locale (`/etc/default/console-setup`); YaST no longer writes one |
