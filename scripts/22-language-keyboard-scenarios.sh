@@ -49,6 +49,9 @@ check "french-ch: model kept (pc105)" test "$(kbd XKBMODEL)" = pc105
 check "french-ch: no /etc/vconsole.conf" test ! -e /etc/vconsole.conf
 check "french-ch: localectl sees it" bash -c 'localectl status | grep -q "X11 Variant: fr"'
 check "french-ch: console reloaded" systemctl is-active keyboard-setup.service
+# what running X servers read (udev imports /etc/default/keyboard into the keyboards)
+udev_layout() { for d in /dev/input/event*; do udevadm info -q property "$d" | grep -q "^ID_INPUT_KEY=1" && { udevadm info -q property "$d" | sed -n "s/^XKBLAYOUT=//p"; return; }; done; }
+check "french-ch: X servers get it from udev (XKBLAYOUT=ch)" test "$(udev_layout)" = ch
 check "french-ch: summary" bash -c 'yast keyboard summary 2>&1 | grep -q "french-ch"'
 
 yast keyboard set layout=russian >/dev/null 2>&1
@@ -68,6 +71,12 @@ check "am (XKB only, Armenian): XKBLAYOUT=us,am" test "$(kbd XKBLAYOUT)" = "us,a
 yast keyboard set layout=english-us >/dev/null 2>&1
 check "english-us: XKBLAYOUT=us" test "$(kbd XKBLAYOUT)" = us
 check "english-us: switch option removed" bash -c '! grep -q "grp:" /etc/default/keyboard'
+# an open X session (desktop) follows, without the variant or options of before
+XAUTH=$(ps -eo args | grep -oP '^/usr/lib/xorg/Xorg.* -auth \K\S+' | head -1)
+if [ -n "$XAUTH" ] && [ -S /tmp/.X11-unix/X0 ] && command -v xkbcomp >/dev/null; then
+  check "english-us: open X session is us, nothing left of before" bash -c \
+    "DISPLAY=:0 XAUTHORITY='$XAUTH' xkbcomp -xkb :0 - 2>/dev/null | grep -q 'xkb_symbols \"pc+us+inet(evdev)\"'"
+fi
 
 # --- language ---
 check "language summary: en_US" bash -c 'yast language summary 2>&1 | grep -q "en_US"'
@@ -103,6 +112,11 @@ rm -f /etc/vconsole.conf
 [ -e "$SAVE/vconsole.conf" ] && cp -a "$SAVE/vconsole.conf" /etc/
 locale-gen >/dev/null 2>&1
 systemctl restart systemd-localed keyboard-setup.service
+udevadm trigger --subsystem-match=input --action=change
+if [ -n "$XAUTH" ] && [ -S /tmp/.X11-unix/X0 ] && command -v setxkbmap >/dev/null; then
+  DISPLAY=:0 XAUTHORITY="$XAUTH" setxkbmap -option '' -model "$(kbd XKBMODEL)" -layout "$(kbd XKBLAYOUT)" \
+    -variant "$(kbd XKBVARIANT)" -option "$(kbd XKBOPTIONS)"
+fi
 check "restored: keyboard file" cmp -s "$SAVE/keyboard" /etc/default/keyboard
 check "restored: locale file" cmp -s "$SAVE/locale" /etc/default/locale
 check "restored: locale.gen" cmp -s "$SAVE/locale.gen" /etc/locale.gen
