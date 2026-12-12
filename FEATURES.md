@@ -5,6 +5,7 @@ special setup, using what Debian uses by default. One part per module:
 
 - [Network module](#network-module-yast2-lan) (`yast2 lan`, `yast dns`, `yast routing`, `yast2 host`)
 - [Date and time modules](#date-and-time-modules-yast2-timezone-yast2-ntp-client) (`yast2 timezone`, `yast2 ntp-client`)
+- [Language and keyboard](#language-and-keyboard-yast2-language-yast2-keyboard) (`yast2 language`, `yast2 keyboard`)
 - [System log](#system-log-yast2-journal-yast2-view_anymsg) (`yast2 journal`, `yast2 view_anymsg`)
 - [Services Manager](#services-manager-yast2-services-manager) (`yast2 services-manager`)
 
@@ -200,7 +201,31 @@ the VM with `scripts/19-time-scenarios.rb` (53 checks) and on a fresh Debian 12 
 | chrony installed | ✅ tests | YaST says so and stops (never replaces a time service you chose) |
 | Synchronization without daemon (timer), `iburst` / `offline`, SLP discovery | — | not offered: no equivalent with timesyncd / SUSE only |
 | `yast ntp-client` command line | — | none on SUSE either; `timedatectl` |
-| Language, keyboard (rest of yast2-country) | ❌ | not ported |
+| Language, keyboard (rest of yast2-country) | ✅ | see [Language and keyboard](#language-and-keyboard-yast2-language-yast2-keyboard) |
+
+## Language and keyboard (`yast2 language`, `yast2 keyboard`)
+
+Ported on 2026-12-12, in `yast2-country-deb12`. SUSE writes `/etc/sysconfig/language`, installs language
+packages with libzypp and uses console keymaps (`localectl set-keymap`, `/etc/vconsole.conf`); Debian has
+none of these. Checked on the VM with `scripts/22-language-keyboard-scenarios.sh` (31 PASS, original files
+restored) and in the screens.
+
+| Feature | Status | Notes |
+|---|---|---|
+| Primary language | ✅ VM | locale generated if needed, then `localectl set-locale`, which Debian writes to `/etc/default/locale`; `LANGUAGE` follows (`fr_FR:fr`) |
+| Secondary languages | ✅ VM | their locales are generated (`/etc/locale.gen`, `locale-gen`); unticked ones are commented out again |
+| Previous primary language | ✅ VM | its locale stays generated (users may still use it) |
+| Locales YaST does not list | ✅ tests | never touched |
+| Language packages (SUSE) | — | none on Debian: translations come with each package |
+| Keyboard layout | ✅ VM | `localectl --no-convert set-x11-keymap`: `/etc/default/keyboard`, read by graphical sessions and by console-setup; no `/etc/vconsole.conf` |
+| Text console | ✅ VM | reloaded at once (`keyboard-setup.service`, as at boot) |
+| Preview while choosing | ✅ VM | keymap compiled with `ckbcomp` (console-setup) and loaded with `loadkeys`; Cancel restores the previous one |
+| Non-Latin layouts (Russian, Greek, Arabic…) | ✅ VM | a `us` layout is added, Alt+Shift switches, as the Debian installer does |
+| 50 YaST layouts | ✅ tests | converted to XKB layout and variant (`ch-fr` → `ch` + `fr`) and checked against `/usr/share/X11/xkb/rules/evdev.lst` |
+| Model and options of `/etc/default/keyboard` | ✅ VM | kept |
+| Console font | — | console-setup chooses it from the locale (`/etc/default/console-setup`); YaST no longer writes one |
+| Adapt keyboard / time zone to the language | ✅ screen | the check boxes of SUSE, unchanged |
+| Command line | ✅ VM, install test | `yast language summary/list/set`, `yast keyboard summary/list/set` |
 
 ## System log (`yast2 journal`, `yast2 view_anymsg`)
 
@@ -267,3 +292,5 @@ unit created for the purpose, every change confirmed with `systemctl is-active` 
     test on a fresh Debian 12 and the control center on the VM).
 16. ~~**Services Manager**~~: done on 2026-12-12 (`yast2-services-manager-deb12`, yast-services-manager unchanged;
     start, stop, start mode, details and log of a test unit on the VM; installation test).
+17. ~~**Language and keyboard**~~: done on 2026-12-12 (locales, `/etc/default/locale`, `/etc/default/keyboard`;
+    `scripts/22-language-keyboard-scenarios.sh` all PASS on the VM; installation test).

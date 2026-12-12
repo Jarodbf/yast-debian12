@@ -19,9 +19,10 @@
 #   storage-compat  minimal stand-in for yast2-storage-ng   -> yast2-storage-compat-deb12
 #   network         yast2-network                           -> yast2-network-deb12
 #   network-test    rspec tests of the Debian code (ifupdown, NetworkManager)
-#   country         yast-country, time zone part only       -> yast2-country-deb12
+#   country         yast-country (time zone, language, keyboard) -> yast2-country-deb12
 #   ntp-client      yast-ntp-client (systemd-timesyncd)     -> yast2-ntp-client-deb12
 #   time-test       rspec tests of the Debian code of country and ntp-client
+#   language-test   rspec tests of the language and keyboard modules
 #   journal         yast-journal (systemd journal, unchanged) -> yast2-journal-deb12
 #   journal-test    rspec tests of yast-journal
 #   services-manager yast-services-manager (systemd, unchanged) -> yast2-services-manager-deb12
@@ -43,7 +44,7 @@ STAGE=$B/stage
 DEBS=$WORK/debs
 LOGS=$WORK/logs
 BRANCH=SLE-15-SP6
-DEBREV="~deb12+8"            # Debian version suffix of our packages
+DEBREV="~deb12+9"            # Debian version suffix of our packages
 MAINT="Jarod Boulanger-Flémal <admin@oui6.be>"
 JOBS=$(nproc)
 
@@ -538,10 +539,13 @@ step_country() {
   local root=$STAGE/yast2-country-deb12 y=$STAGE/yast2-country-deb12/usr/share/YaST2
   rm -rf "${root:?}"
   ( cd "$B/yast-country" && rake install DESTDIR="$root" )
-  rm -f "$y"/clients/{keyboard,language,select_language,inst_language,country_simple_proposal}*.rb         "$y"/modules/{Keyboard,Console}.rb "$y"/schema/autoyast/rnc/{keyboard,language}.rnc         "$y"/scrconf/{etc_vconsole_conf,sysconfig_console}.scr "$y"/data/consolefonts.json         "$root"/usr/share/applications/YaST2/org.opensuse.yast.{Keyboard,Language}.desktop
-  rm -rf "$y"/modules/YaPI "$y"/lib/y2keyboard "$y"/lib/y2country/widgets
-  find "$root/usr/share/icons" -name 'yast-keyboard*' -delete -o -name 'yast-language*' -delete
-  make_deb yast2-country-deb12 "$ver" "YaST - date and time (time zone, hardware clock)"     "yast2-deb12, tzdata, systemd"
+  # YaPI: Perl interface for the old YaST web service (no Perl bindings here)
+  rm -rf "$y"/modules/YaPI
+  # Debian port: language = locales (locales: /etc/locale.gen, locale-gen,
+  # /etc/default/locale), keyboard = /etc/default/keyboard
+  # (keyboard-configuration, applied to the console by console-setup)
+  make_deb yast2-country-deb12 "$ver" "YaST - date and time, language, keyboard" \
+    "yast2-deb12, tzdata, systemd, locales, keyboard-configuration, console-setup, xkb-data"
   install_deb "$DEBS/yast2-country-deb12_${ver}_amd64.deb"
 }
 
@@ -609,6 +613,20 @@ step_time-test() {
   # used on Debian)
   ( cd "$B/yast-ntp-client" && rspec --format documentation test/debian/*_test.rb       test/ntp_client_proposal_test.rb $(find test/cfa test/y2ntp_client -name '*_test.rb') )
   ( cd "$B/yast-country" && rspec --format documentation timezone/test/*_test.rb )
+}
+
+# rspec tests of the language and keyboard modules (Debian code tagged
+# "debian: true"). Left out: one SUSE example comparing the YaST keyboards with
+# /usr/share/systemd/kbd-model-map, older on Debian and not used there.
+step_language-test() {
+  sync_src yast-country
+  # two runs: rspec applies line filters to every file of a run
+  ( cd "$B/yast-country" && export TERM=${TERM:-xterm} &&
+    rspec $(find keyboard/test language/test console/test \( -name '*_test.rb' -o -name '*_spec.rb' \) \
+      ! -name keyboards_spec.rb | sort) > "$LOGS/language-test-rspec.log" 2>&1 &&
+    rspec keyboard/test/keyboards_spec.rb:11:32:46:60:74 >> "$LOGS/language-test-rspec.log" 2>&1 ) ||
+    { tail -40 "$LOGS/language-test-rspec.log" | tr -cd '[:print:]\n'; exit 1; }
+  grep -a -E '^[0-9]+ examples' "$LOGS/language-test-rspec.log"
 }
 
 # rspec tests of the Debian code: ifupdown and NetworkManager backends, and the
@@ -688,7 +706,7 @@ step_smoke() {
 
 # --------------------------------------------------------------------------
 
-[ $# -gt 0 ] || { sed -n '2,30p' "$0"; exit 1; }
+[ $# -gt 0 ] || { sed -n '2,31p' "$0"; exit 1; }
 for s in "$@"; do
   declare -F "step_$s" >/dev/null || { echo "Unknown step: $s"; exit 1; }
 done

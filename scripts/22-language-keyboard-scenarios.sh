@@ -1,0 +1,86 @@
+#!/bin/bash
+# Language and keyboard scenarios (Debian 12), as root on a test machine:
+#
+#   bash 22-language-keyboard-scenarios.sh
+#
+# YaST is driven through its command line (yast keyboard / yast language) and
+# the real system state is checked: /etc/default/keyboard (keyboard-configuration,
+# written by systemd-localed), /etc/locale.gen + locale-gen (locales) and
+# /etc/default/locale. The original files are saved first and restored at the
+# end, locales regenerated. Y2DIR may point to sources to test them unpackaged.
+set -uo pipefail
+export LANG=C.UTF-8 TERM=xterm
+failed=0
+SAVE=/root/lang-kbd-state
+
+check() {
+  local label=$1; shift
+  if "$@" >/dev/null 2>&1; then echo "PASS  $label"; else echo "FAIL  $label"; failed=1; fi
+}
+kbd() { grep -E "^$1=" /etc/default/keyboard | cut -d= -f2- | tr -d '"'; }
+loc() { grep -E "^$1=" /etc/default/locale | cut -d= -f2- | tr -d '"'; }
+gen() { grep -Eq "^$1 UTF-8\$" /etc/locale.gen; }
+
+mkdir -p "$SAVE"
+cp -a /etc/default/keyboard /etc/default/locale /etc/locale.gen "$SAVE/"
+[ -e /etc/vconsole.conf ] && cp -a /etc/vconsole.conf "$SAVE/"
+
+# --- keyboard ---
+check "keyboard summary: english-us" bash -c 'yast keyboard summary 2>&1 | grep -q "english-us"'
+check "keyboard list: 50 layouts" bash -c '[ "$(yast keyboard list 2>&1 | grep -c "(")" -eq 50 ]'
+
+yast keyboard set layout=french-ch >/dev/null 2>&1
+check "french-ch: XKBLAYOUT=ch" test "$(kbd XKBLAYOUT)" = ch
+check "french-ch: XKBVARIANT=fr" test "$(kbd XKBVARIANT)" = fr
+check "french-ch: model kept (pc105)" test "$(kbd XKBMODEL)" = pc105
+check "french-ch: no /etc/vconsole.conf" test ! -e /etc/vconsole.conf
+check "french-ch: localectl sees it" bash -c 'localectl status | grep -q "X11 Variant: fr"'
+check "french-ch: console reloaded" systemctl is-active keyboard-setup.service
+check "french-ch: summary" bash -c 'yast keyboard summary 2>&1 | grep -q "french-ch"'
+
+yast keyboard set layout=russian >/dev/null 2>&1
+check "russian: XKBLAYOUT=ru,us (Latin fallback)" test "$(kbd XKBLAYOUT)" = "ru,us"
+check "russian: Alt+Shift switch" bash -c 'grep -q "grp:alt_shift_toggle" /etc/default/keyboard'
+check "russian: summary" bash -c 'yast keyboard summary 2>&1 | grep -q "russian"'
+
+yast keyboard set layout=english-us >/dev/null 2>&1
+check "english-us: XKBLAYOUT=us" test "$(kbd XKBLAYOUT)" = us
+check "english-us: switch option removed" bash -c '! grep -q "grp:" /etc/default/keyboard'
+
+# --- language ---
+check "language summary: en_US" bash -c 'yast language summary 2>&1 | grep -q "en_US"'
+
+yast language set lang=fr_FR >/dev/null 2>&1
+check "fr_FR: in /etc/locale.gen" gen fr_FR.UTF-8
+check "fr_FR: generated (locale -a)" bash -c 'locale -a | grep -qx fr_FR.utf8'
+check "fr_FR: LANG in /etc/default/locale" test "$(loc LANG)" = fr_FR.UTF-8
+check "fr_FR: LANGUAGE follows" test "$(loc LANGUAGE)" = "fr_FR:fr"
+check "fr_FR: previous primary en_US kept" gen en_US.UTF-8
+check "fr_FR: localectl sees it" bash -c 'localectl status | grep -q "LANG=fr_FR.UTF-8"'
+check "fr_FR: summary" bash -c 'yast language summary 2>&1 | grep -q "fr_FR"'
+
+yast language set lang=fr_FR languages=fr_FR,de_DE,en_US >/dev/null 2>&1
+check "secondary de_DE: generated" bash -c 'locale -a | grep -qx de_DE.utf8'
+
+yast language set lang=en_US languages=en_US,fr_FR >/dev/null 2>&1
+check "de_DE removed from the secondary languages: commented out" bash -c 'grep -q "^# de_DE.UTF-8 UTF-8" /etc/locale.gen'
+check "de_DE: no longer generated" bash -c '! locale -a | grep -qx de_DE.utf8'
+check "back to en_US: LANG" test "$(loc LANG)" = en_US.UTF-8
+check "back to en_US: LANGUAGE" test "$(loc LANGUAGE)" = "en_US:en"
+
+yast language set lang=xx_XX >/dev/null 2>&1
+check "unknown language refused, nothing changed" test "$(loc LANG)" = en_US.UTF-8
+
+# --- restore ---
+cp -a "$SAVE/keyboard" /etc/default/keyboard
+cp -a "$SAVE/locale" /etc/default/locale
+cp -a "$SAVE/locale.gen" /etc/locale.gen
+rm -f /etc/vconsole.conf
+[ -e "$SAVE/vconsole.conf" ] && cp -a "$SAVE/vconsole.conf" /etc/
+locale-gen >/dev/null 2>&1
+systemctl restart systemd-localed keyboard-setup.service
+check "restored: keyboard file" cmp -s "$SAVE/keyboard" /etc/default/keyboard
+check "restored: locale file" cmp -s "$SAVE/locale" /etc/default/locale
+check "restored: locale.gen" cmp -s "$SAVE/locale.gen" /etc/locale.gen
+
+exit $failed

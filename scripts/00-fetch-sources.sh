@@ -13,7 +13,7 @@ mkdir -p src
 SOURCES="
 libyui                   https://github.com/libyui/libyui                  SLE-15-SP6  78f246a8ec45afb4f45700799ca50c9f4a5bb6ea
 yast-core                https://github.com/yast/yast-core                 SLE-15-SP6  e9f082f29b7c2b1502a0ba7cab195580cbda84f7
-yast-country             https://github.com/Jarodbf/yast-country           debian12    42ce1b2edc83fc9bbc0c4287b0c0613bb64e1788
+yast-country             https://github.com/Jarodbf/yast-country           debian12    cccb5526832c0f4eb7cd09275fa092982db3882f
 yast-devtools            https://github.com/Jarodbf/yast-devtools          debian12    84670e0cdd4518810064678b13c2216bde1b6481
 yast-hardware-detection  https://github.com/yast/yast-hardware-detection   SLE-15-SP6  eb98f32275d71eabb65ea8a520aabb25c95cf5f3
 yast-journal             https://github.com/yast/yast-journal              SLE-15-SP6  c0782ee37b68b51a47d80f9950fe786fdd2d186d

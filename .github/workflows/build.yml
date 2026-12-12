@@ -63,7 +63,7 @@ jobs:
           country ntp-client journal services-manager
 
       - name: Tests
-        run: bash build.sh network-test time-test journal-test services-manager-test
+        run: bash build.sh network-test time-test language-test journal-test services-manager-test
 
       - name: Checks and SHA256SUMS
         run: |

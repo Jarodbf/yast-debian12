@@ -13,6 +13,8 @@ with YaST stays a plain Debian machine, which you can keep managing with the usu
 | Network settings, DNS, routing, host names | `yast2 lan`, `yast dns`, `yast routing`, `yast2 host` | **ifupdown** (`/etc/network/interfaces`, default of a server install) or **NetworkManager** (default of a desktop install, fully editable, unlike on SUSE) |
 | Date and time | `yast2 timezone` | time zone and hardware clock with **timedatectl** |
 | NTP configuration | `yast2 ntp-client` | **systemd-timesyncd**, Debian's default time service |
+| Language | `yast2 language` | **locales**: `/etc/locale.gen` + `locale-gen`, main language in `/etc/default/locale` |
+| Keyboard layout | `yast2 keyboard` | **keyboard-configuration** (`/etc/default/keyboard`), applied to the console by console-setup |
 | System log | `yast2 journal` | reads the **systemd journal** (Debian keeps no `/var/log/messages`) |
 | Services Manager | `yast2 services-manager` | starts, stops and enables **systemd** services, sets the default target |
 
@@ -23,7 +25,7 @@ The other YaST modules are not ported yet (see below). The interface is in Engli
 
 ## What is ported
 
-The **network**, **date and time**, **system log** and **services manager** modules are ported so far, with the YaST foundation they need.
+The **network**, **date and time**, **language**, **keyboard**, **system log** and **services manager** modules are ported so far, with the YaST foundation they need.
 
 ✅ ported and tested on Debian 12 · ❌ not ported · — SUSE only, no point on Debian
 
@@ -45,7 +47,8 @@ The **network**, **date and time**, **system log** and **services manager** modu
 | System | Partitioner | yast2-storage-ng | ❌ |
 | System | Services Manager (systemd) | yast2-services-manager | ✅ unchanged: Debian uses systemd too |
 | System | Date and time | yast2-country | ✅ timedatectl |
-| System | Language, keyboard | yast2-country | ❌ |
+| System | Language | yast2-country | ✅ locales, `/etc/default/locale` |
+| Hardware | Keyboard layout | yast2-country | ✅ `/etc/default/keyboard` (XKB) |
 | System | System log (systemd journal) | yast2-journal | ✅ unchanged: journalctl is Debian's default too |
 | System | Log files (`/var/log/…`) | yast2 | ✅ dpkg, apt, YaST logs (no `/var/log/messages` on Debian) |
 | System | Kernel settings | yast2-tune | ❌ |
@@ -162,7 +165,7 @@ sudo apt install ./libyui-*.deb ./ruby-*.deb ./yast2-*.deb
 | `yast2-ntp-client-deb12` | time synchronization (`yast2 ntp-client`, systemd-timesyncd) |
 | `yast2-journal-deb12` | system log viewer (`yast2 journal`, systemd journal) |
 | `yast2-services-manager-deb12` | systemd services (`yast2 services-manager`) |
-| `yast2-country-deb12` | time zone, hardware clock, date and time (`yast2 timezone`) |
+| `yast2-country-deb12` | date and time (`yast2 timezone`), language (`yast2 language`), keyboard (`yast2 keyboard`) |
 | `yast2-storage-compat-deb12` | a small stand-in for SUSE's storage library |
 
 Packages YaST needs only for some features (`ifplugd`, `firewalld`, `ifenslave`, `bridge-utils`,
@@ -219,6 +222,8 @@ yast <module> help   # the command line of a module, e.g. yast lan help
 | Host names (`/etc/hosts`) | `yast2 host` | `yast host list` |
 | Date and time | `yast2 timezone` | `yast timezone summary` |
 | NTP configuration | `yast2 ntp-client` | none: use `timedatectl` |
+| Language | `yast2 language` | `yast language summary`, `yast language set lang=fr_FR languages=fr_FR,en_US` |
+| Keyboard layout | `yast2 keyboard` | `yast keyboard summary`, `yast keyboard set layout=french-ch` |
 | System log (systemd journal) | `yast2 journal` | none: use `journalctl` |
 | Services Manager | `yast2 services-manager` | none: use `systemctl` |
 | Log files (dpkg, apt, YaST) | `yast2 view_anymsg` | none |

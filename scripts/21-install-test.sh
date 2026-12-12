@@ -7,7 +7,8 @@
 #    their Depends must be enough on a system that never had YaST;
 # 2. menu entries (pkexec in a terminal) and their polkit action;
 #    command line: yast lan / dns / routing / timezone;
-# 3. screens (ncurses, in tmux): yast2 lan, yast2 timezone, yast2 ntp-client,
+# 3. screens (ncurses, in tmux): yast2 lan, yast2 timezone, yast2 keyboard,
+#    yast2 language, yast2 ntp-client,
 #    yast2 journal (system log), yast2 view_anymsg (log files),
 #    yast2 services-manager (systemd units);
 #    systemd-timesyncd is missing from a minimal container: the NTP module must
@@ -57,6 +58,8 @@ check "yast lan list" bash -c 'yast lan list 2>&1 | grep -q bootproto'
 check "yast dns list" bash -c 'yast dns list 2>&1 | grep -q "Name Servers"'
 check "yast routing list" bash -c 'yast routing list 2>&1 | grep -q Destination'
 check "yast timezone summary" bash -c 'yast timezone summary 2>&1 | grep -q "Current Time Zone"'
+check "yast keyboard summary" bash -c 'yast keyboard summary 2>&1 | grep -q "Current Keyboard Layout: english-us"'
+check "yast language summary" bash -c 'yast language summary 2>&1 | grep -q "Current Language"'
 
 start lan
 check "yast2 lan: Network Settings" screen lan "Network Settings"
@@ -76,6 +79,16 @@ start timezone
 check "yast2 timezone: Clock and Time Zone" screen timezone "Clock and Time Zone"
 tmux send-keys -t timezone F9
 check "yast2 timezone: closed by Cancel" screen timezone "exit=" 30
+
+start keyboard
+check "yast2 keyboard: System Keyboard Configuration" screen keyboard "System Keyboard Configuration"
+tmux send-keys -t keyboard M-c
+check "yast2 keyboard: closed by Cancel" screen keyboard "exit=" 30
+
+start language
+check "yast2 language: Secondary Languages" screen language "Secondary Languages"
+tmux send-keys -t language F9
+check "yast2 language: closed by Cancel" screen language "exit=" 30
 
 if ls "$DEBS"/yast2-journal-deb12_*.deb >/dev/null 2>&1; then
   logger -t yast-install-test "journal entry written by the installation test" 2>/dev/null || true
