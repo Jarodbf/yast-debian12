@@ -661,14 +661,17 @@ yast-country (`debian12` branch), the rest of the package after the time zone:
   `xkeyboard-config` messages of xkb-data. `DebianStrategy` writes with `localectl --no-convert set-x11-keymap` (Debian's localed writes
   `/etc/default/keyboard`; `--no-convert` avoids an `/etc/vconsole.conf` Debian does not use), keeps
   the model and the options, puts `us` first + Alt+Shift for non-Latin layouts (`us,ru`, as the Debian installer) (the list of keyboard-configuration), and reloads the console with
-  `keyboard-setup.service`. The preview while choosing compiles the keymap with `ckbcomp | loadkeys`.
+  `keyboard-setup.service`. The keyboard suggested for a language ("adapt the keyboard" of the language
+  screen) is the one of the Debian installer: `Keyboard.GetKeyboardForLanguage` reads the
+  `case "$locale"` table of `/var/lib/dpkg/info/keyboard-configuration.config` (`*_BE*` → `be`)
+  before the YaST suggestions, which gave French for `fr_BE`. The preview while choosing compiles the keymap with `ckbcomp | loadkeys`.
 - **Console**: `Console.Save` does nothing on Debian (console-setup picks the font); no `kbd` service
   restart.
 - Package `yast2-country-deb12` now ships everything but the Perl YaPI module; depends on `locales`,
   `keyboard-configuration`, `console-setup`, `xkb-data`.
-- Tests: `build.sh language-test` (228 examples, Debian ones tagged `debian: true`); one SUSE example is
+- Tests: `build.sh language-test` (231 examples, Debian ones tagged `debian: true`); one SUSE example is
   left out, it compares the YaST keyboards with Debian's older `kbd-model-map`, unused on Debian.
-- VM: `scripts/22-language-keyboard-scenarios.sh`, 39 checks, restores the original files.
+- VM: `scripts/22-language-keyboard-scenarios.sh`, 41 checks, restores the original files.
 
 ### Services Manager: systemd (2026-12-12, `~deb12+8`)
 - New package `yast2-services-manager-deb12` from yast-services-manager (`SLE-15-SP6`, used unchanged): it

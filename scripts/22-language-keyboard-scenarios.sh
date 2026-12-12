@@ -25,10 +25,22 @@ mkdir -p "$SAVE"
 cp -a /etc/default/keyboard /etc/default/locale /etc/locale.gen "$SAVE/"
 [ -e /etc/vconsole.conf ] && cp -a /etc/vconsole.conf "$SAVE/"
 
+# known starting point (the saved files are put back at the end): English (US)
+# keyboard, en_US the only generated language
+yast keyboard set layout=english-us >/dev/null 2>&1
+grep -qE "^en_US.UTF-8 UTF-8" /etc/locale.gen || echo "en_US.UTF-8 UTF-8" >> /etc/locale.gen
+sed -i -E '/^en_US.UTF-8 UTF-8/!s/^([^#].* UTF-8)$/# \1/' /etc/locale.gen
+locale-gen >/dev/null 2>&1
+localectl set-locale LANG=en_US.UTF-8 LANGUAGE=en_US:en
+
 # --- keyboard ---
 check "keyboard summary: english-us" bash -c 'yast keyboard summary 2>&1 | grep -q "english-us"'
 check "keyboard list: every XKB layout and variant (more than 500)" bash -c '[ "$(yast keyboard list 2>&1 | grep -c "(")" -gt 500 ]'
 check "keyboard list: XKB variants (be-oss, fr-bepo)" bash -c 'l=$(yast keyboard list 2>&1); for c in be-oss fr-bepo; do echo "$l" | grep -q "^$c " || exit 1; done'
+
+kbd_for() { ruby -I /usr/share/YaST2/lib -e 'require "yast"; Yast.import "Keyboard"; print Yast::Keyboard.GetKeyboardForLanguage(ARGV[0], "")' "$1" 2>/dev/null; }
+check "keyboard for fr_BE: belgian (Debian installer table)" test "$(kbd_for fr_BE)" = belgian
+check "keyboard for fr_CH: french-ch" test "$(kbd_for fr_CH)" = french-ch
 
 yast keyboard set layout=french-ch >/dev/null 2>&1
 check "french-ch: XKBLAYOUT=ch" test "$(kbd XKBLAYOUT)" = ch

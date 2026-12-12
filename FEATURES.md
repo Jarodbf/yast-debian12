@@ -207,7 +207,7 @@ the VM with `scripts/19-time-scenarios.rb` (53 checks) and on a fresh Debian 12 
 
 Ported on 2026-12-12, in `yast2-country-deb12`. SUSE writes `/etc/sysconfig/language`, installs language
 packages with libzypp and uses console keymaps (`localectl set-keymap`, `/etc/vconsole.conf`); Debian has
-none of these. Checked on the VM with `scripts/22-language-keyboard-scenarios.sh` (39 PASS, original files
+none of these. Checked on the VM with `scripts/22-language-keyboard-scenarios.sh` (41 PASS, original files
 restored) and in the screens.
 
 | Feature | Status | Notes |
@@ -225,7 +225,7 @@ restored) and in the screens.
 | Layouts offered | ✅ VM | every XKB layout and variant of Debian (578: `be-oss`, `fr-bepo`, `ch-legacy`…), not only the 50 of YaST; the YaST ones are converted to XKB (`ch-fr` → `ch` + `fr`), the others are named by XKB (translated by xkb-data when YaST runs in another language) |
 | Model and options of `/etc/default/keyboard` | ✅ VM | kept |
 | Console font | — | console-setup chooses it from the locale (`/etc/default/console-setup`); YaST no longer writes one |
-| Adapt keyboard / time zone to the language | ✅ screen | the check boxes of SUSE, unchanged |
+| Adapt keyboard / time zone to the language | ✅ VM | keyboard: the layout Debian gives to the locale, from the table of keyboard-configuration used by the Debian installer (`fr_BE` → Belgian, `fr_CH` → French (Switzerland), `es_MX` → Latin American, `fr_FR` → `fr` `latin9`); YaST's own suggestions only when Debian has none |
 | Command line | ✅ VM, install test | `yast language summary/list/set`, `yast keyboard summary/list/set` |
 
 ## System log (`yast2 journal`, `yast2 view_anymsg`)
