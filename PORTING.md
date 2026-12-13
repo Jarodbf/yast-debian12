@@ -707,8 +707,6 @@ yast-country (`debian12` branch), the rest of the package after the time zone:
   socket and the first connection starts the service.
 - `scripts/21-install-test.sh` opens it too. In a plain container systemd is not running: the list is empty
   there, so the install test checks the services list only when `/run/systemd/system` exists.
-
-### System log: systemd journal (2026-12-12, `~deb12+7`)
 - Speed (2026-12-13): the screen took 39 s to open on the PC (130 services, 78 targets). yast2 read the
   services with one `systemctl show` for all of them, but that call failed on the "●" that
   `systemctl list-units` puts before not-found units (and on an empty name), and every service was then
@@ -724,6 +722,8 @@ yast-country (`debian12` branch), the rest of the package after the time zone:
   (the 3 `blockdev@…\x2d….target` instances excepted: the old code lost the backslashes and read a
   unit that does not exist); services read in 5.5 s instead of 20 s, screen in 18 s instead of 39 s. The
   rest is systemd: `systemctl list-unit-files` alone takes 2.5 s on this PC.
+
+### System log: systemd journal (2026-12-12, `~deb12+7`)
 The control center entry "System Log" opened `yast2 view_anymsg /var/log/messages`. Debian 12 has no
 syslog daemon by default (rsyslog is optional), so the file does not exist; YaST then offered to install
 `yast2-journal`, and apt failed: `E: Unable to locate package yast2-journal`.
@@ -733,8 +733,6 @@ syslog daemon by default (rsyslog is optional), so the file does not exist; YaST
 - yast2: `PackageSystem` maps `yast2-journal` → `yast2-journal-deb12`; `view_anymsg` offers Debian's log
   files (`/var/log/dpkg.log`, `/var/log/apt/history.log`, `/var/log/YaST2/y2log`, `/var/log/syslog` only
   if rsyslog writes it) instead of `/var/log/boot.log` and `/var/log/messages`.
-- Desktop entry of the file viewer: "Log Files", without the `/var/log/messages` argument; the journal
-  module provides the system log entry ("Systemd Journal").
 - Search speed (2026-12-13, yast-journal `debian12`): each typed letter formatted all the entries again
   (time, source, message) and compiled the search once per field of each entry: about 1.2 s per letter
   for 7,000 entries on the PC. The visible fields are now computed once per query (again after a new
@@ -743,6 +741,8 @@ syslog daemon by default (rsyslog is optional), so the file does not exist; YaST
   list, still had `*/var/log/messages` as the default, so "Log Files" opened on "File not found." and
   asked to start the journal. On Debian the listed files that do not exist are left out, and a missing
   default is replaced by the first log with content (`/var/log/boot.log` exists but is empty).
+- Desktop entry of the file viewer: "Log Files", without the `/var/log/messages` argument; the journal
+  module provides the system log entry ("Systemd Journal").
 - `scripts/21-install-test.sh` also opens `yast2 journal` and `yast2 view_anymsg` (22 checks).
 
 ### Storage: the Partitioner (2026-12-13, `~deb12+14`)
