@@ -212,7 +212,7 @@ restored) and in the screens, and on the physical PC (45 PASS).
 
 | Feature | Status | Notes |
 |---|---|---|
-| Languages offered | ✅ VM | every UTF-8 locale of Debian (318: `fr_BE`, `nl_BE`, `de_AT`, `ca_ES@valencia`…), not only the ~60 of YaST; names from glibc ("French (Belgium)"), time zone suggested from `zone.tab` |
+| Languages offered | ✅ VM, PC | every UTF-8 locale of Debian (318: `fr_BE`, `nl_BE`, `de_AT`, `ca_ES@valencia`…), not only the ~60 of YaST; names from glibc ("French (Belgium)", in text mode "French (Belgium) - Francais (Belgique)"), time zone suggested from `zone.tab` |
 | Primary language | ✅ VM | locale generated if needed, then `localectl set-locale`, which Debian writes to `/etc/default/locale`; `LANGUAGE` follows (`fr_BE:fr`) |
 | Secondary languages | ✅ VM | their locales are generated (`/etc/locale.gen`, `locale-gen`); unticked ones are commented out again |
 | Previous primary language | ✅ VM | its locale stays generated (users may still use it) |

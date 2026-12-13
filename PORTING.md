@@ -648,6 +648,12 @@ yast-country (`debian12` branch), the rest of the package after the time zone:
   locale of `/usr/share/i18n/SUPPORTED` (318), not only the ~60 files of YaST: the YaST entries keep
   their translated names, the others get theirs from the glibc locale definition (`language`,
   `territory`, `lang_name`, `country_name`) and their time zone from `/usr/share/zoneinfo/zone.tab`;
+  the text mode shows the native name in ASCII (`French (Belgium) - Francais (Belgique)`, accents
+  removed, as YaST's own `Francais`), and a name only once when both are the same (`Japanese`,
+  `Russian`, not `Japanese - Japanese`); old tzdata names of the YaST data (`US/Eastern` for
+  `en_US`, `Asia/Tel_Aviv`) are links in `/usr/share/zoneinfo`: `Timezone.GetTimezoneForLanguage`
+  gives the zone they point to when YaST knows it (the screen showed `Adapt Time Zone to  / US/Eastern`,
+  now `USA / Eastern (New York)`);
   the exact glibc name is written (`ca_ES.UTF-8@valencia`, `aa_ER@saaho`); `Save` generates the locales of the
   primary and secondary languages (`y2country/debian_locales.rb`: uncomment or append in
   `/etc/locale.gen`, `locale-gen`), comments out the removed secondary ones (never the previous primary,
@@ -677,7 +683,7 @@ yast-country (`debian12` branch), the rest of the package after the time zone:
   restart.
 - Package `yast2-country-deb12` now ships everything but the Perl YaPI module; depends on `locales`,
   `keyboard-configuration`, `console-setup`, `xkb-data`.
-- Tests: `build.sh language-test` (235 examples, Debian ones tagged `debian: true`); one SUSE example is
+- Tests: `build.sh language-test` (239 examples, Debian ones tagged `debian: true`); one SUSE example is
   left out, it compares the YaST keyboards with Debian's older `kbd-model-map`, unused on Debian.
 - VM: `scripts/22-language-keyboard-scenarios.sh`, 45 checks (one is `russian` → `belgian` in an open X
   session), restores the original files and the X session.
