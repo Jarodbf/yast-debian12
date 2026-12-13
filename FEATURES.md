@@ -207,8 +207,8 @@ the VM with `scripts/19-time-scenarios.rb` (53 checks) and on a fresh Debian 12 
 
 Ported on 2026-12-12, in `yast2-country-deb12`. SUSE writes `/etc/sysconfig/language`, installs language
 packages with libzypp and uses console keymaps (`localectl set-keymap`, `/etc/vconsole.conf`); Debian has
-none of these. Checked on the VM with `scripts/22-language-keyboard-scenarios.sh` (43 PASS, original files
-restored) and in the screens.
+none of these. Checked on the VM with `scripts/22-language-keyboard-scenarios.sh` (45 PASS, original files
+restored) and in the screens, and on the physical PC (45 PASS).
 
 | Feature | Status | Notes |
 |---|---|---|
@@ -220,7 +220,7 @@ restored) and in the screens.
 | Language packages (SUSE) | — | none on Debian: translations come with each package |
 | Keyboard layout | ✅ VM | `localectl --no-convert set-x11-keymap`: `/etc/default/keyboard`, read by graphical sessions and by console-setup; no `/etc/vconsole.conf` |
 | Text console | ✅ VM | reloaded at once (`keyboard-setup.service`, as at boot) |
-| Open desktop session (X11) | ✅ VM (KDE Plasma) | changed at once, no logout: `udevadm trigger` (as `keyboard(5)` says) and `setxkbmap` on each X display (as the Debian installer), so no variant or option of the previous layout is left |
+| Open desktop session (X11) | ✅ VM (KDE Plasma), PC (SDDM login screen) | changed at once, no logout: `udevadm trigger` (as `keyboard(5)` says) and `setxkbmap` on each X display (as the Debian installer), read back and set again when Xorg undoes it, so no variant or option of the previous layout is left |
 | Preview while choosing | ✅ VM | keymap compiled with `ckbcomp` (console-setup) and loaded with `loadkeys`; Cancel restores the previous one |
 | Non-Latin layouts (Russian, Greek, Armenian…) | ✅ VM | a `us` layout is put first (`us,ru`), Alt+Shift switches, as the Debian installer does (same list of layouts as keyboard-configuration) |
 | Layouts offered | ✅ VM | every XKB layout and variant of Debian (578: `be-oss`, `fr-bepo`, `ch-legacy`…), not only the 50 of YaST; the YaST ones are converted to XKB (`ch-fr` → `ch` + `fr`), the others are named by XKB (translated by xkb-data when YaST runs in another language) |

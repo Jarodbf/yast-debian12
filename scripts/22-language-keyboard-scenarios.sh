@@ -34,6 +34,10 @@ locale-gen >/dev/null 2>&1
 localectl set-locale LANG=en_US.UTF-8 LANGUAGE=en_US:en
 
 # --- keyboard ---
+# open X session (desktop or login screen): its authorization file
+XAUTH=$(ps -eo args | grep -oP '^/usr/lib/xorg/Xorg.* -auth \K\S+' | head -1)
+xquery() { DISPLAY=:0 XAUTHORITY="$XAUTH" setxkbmap -query 2>/dev/null; }
+has_x() { [ -n "$XAUTH" ] && [ -S /tmp/.X11-unix/X0 ] && command -v setxkbmap >/dev/null; }
 check "keyboard summary: english-us" bash -c 'yast keyboard summary 2>&1 | grep -q "english-us"'
 check "keyboard list: every XKB layout and variant (more than 500)" bash -c '[ "$(yast keyboard list 2>&1 | grep -c "(")" -gt 500 ]'
 check "keyboard list: XKB variants (be-oss, fr-bepo)" bash -c 'l=$(yast keyboard list 2>&1); for c in be-oss fr-bepo; do echo "$l" | grep -q "^$c " || exit 1; done'
@@ -59,6 +63,16 @@ check "russian: XKBLAYOUT=us,ru (Latin layout first, as the Debian installer)" t
 check "russian: Alt+Shift switch" bash -c 'grep -q "grp:alt_shift_toggle" /etc/default/keyboard'
 check "russian: summary" bash -c 'yast keyboard summary 2>&1 | grep -q "russian"'
 
+# Xorg recreates the keyboards from udev after YaST's setxkbmap, with the
+# variant and options of the last keymap: YaST must set the layout again
+yast keyboard set layout=belgian >/dev/null 2>&1
+check "russian -> belgian: XKBLAYOUT=be" test "$(kbd XKBLAYOUT)" = be
+if has_x; then
+  sleep 3
+  check "russian -> belgian: open X session is be, no russian variant or options left" bash -c \
+    "q=\$(DISPLAY=:0 XAUTHORITY='$XAUTH' setxkbmap -query); echo \"\$q\" | grep -qE '^layout: +be\$' && ! echo \"\$q\" | grep -qE '^(variant|options):'"
+fi
+
 yast keyboard set layout=be-oss >/dev/null 2>&1
 check "be-oss (XKB only): XKBLAYOUT=be" test "$(kbd XKBLAYOUT)" = be
 check "be-oss (XKB only): XKBVARIANT=oss" test "$(kbd XKBVARIANT)" = oss
@@ -72,7 +86,6 @@ yast keyboard set layout=english-us >/dev/null 2>&1
 check "english-us: XKBLAYOUT=us" test "$(kbd XKBLAYOUT)" = us
 check "english-us: switch option removed" bash -c '! grep -q "grp:" /etc/default/keyboard'
 # an open X session (desktop) follows, without the variant or options of before
-XAUTH=$(ps -eo args | grep -oP '^/usr/lib/xorg/Xorg.* -auth \K\S+' | head -1)
 if [ -n "$XAUTH" ] && [ -S /tmp/.X11-unix/X0 ] && command -v xkbcomp >/dev/null; then
   check "english-us: open X session is us, nothing left of before" bash -c \
     "DISPLAY=:0 XAUTHORITY='$XAUTH' xkbcomp -xkb :0 - 2>/dev/null | grep -q 'xkb_symbols \"pc+us+inet(evdev)\"'"
@@ -113,9 +126,18 @@ rm -f /etc/vconsole.conf
 locale-gen >/dev/null 2>&1
 systemctl restart systemd-localed keyboard-setup.service
 udevadm trigger --subsystem-match=input --action=change
-if [ -n "$XAUTH" ] && [ -S /tmp/.X11-unix/X0 ] && command -v setxkbmap >/dev/null; then
-  DISPLAY=:0 XAUTHORITY="$XAUTH" setxkbmap -option '' -model "$(kbd XKBMODEL)" -layout "$(kbd XKBLAYOUT)" \
-    -variant "$(kbd XKBVARIANT)" -option "$(kbd XKBOPTIONS)"
+udevadm settle --timeout=5
+if has_x; then
+  # Xorg may undo setxkbmap while it handles the udev events: set it until it holds
+  for try in 1 2 3 4; do
+    DISPLAY=:0 XAUTHORITY="$XAUTH" setxkbmap -option '' -model "$(kbd XKBMODEL)" -layout "$(kbd XKBLAYOUT)" \
+      -variant "$(kbd XKBVARIANT)" -option "$(kbd XKBOPTIONS)"
+    sleep 1
+    q=$(xquery)
+    echo "$q" | grep -qE "^layout: +$(kbd XKBLAYOUT)\$" &&
+      [ "$(echo "$q" | sed -n 's/^variant: *//p')" = "$(kbd XKBVARIANT)" ] &&
+      [ "$(echo "$q" | sed -n 's/^options: *//p')" = "$(kbd XKBOPTIONS)" ] && break
+  done
 fi
 check "restored: keyboard file" cmp -s "$SAVE/keyboard" /etc/default/keyboard
 check "restored: locale file" cmp -s "$SAVE/locale" /etc/default/locale
