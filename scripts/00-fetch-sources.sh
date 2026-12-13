@@ -21,7 +21,7 @@ yast-services-manager    https://github.com/yast/yast-services-manager     SLE-1
 yast-network             https://github.com/Jarodbf/yast-network           debian12    3d0a4e60a91d43deb948b8f75f1b52e4127d8bb3
 yast-ntp-client          https://github.com/Jarodbf/yast-ntp-client        debian12    9cb9637e6eb16a47ccc371d8f5a2528e31616b03
 yast-ruby-bindings       https://github.com/Jarodbf/yast-ruby-bindings     debian12    f8f0d2a29f781f3376c970455d9ec34e527ebf98
-yast-yast2               https://github.com/Jarodbf/yast-yast2             debian12    1ca5baf06c2930c0d96b43db3b627e3c9120f9b1
+yast-yast2               https://github.com/Jarodbf/yast-yast2             debian12    3010d6bfc75312f6dddf431a0eb65b59d6080529
 yast-ycp-ui-bindings     https://github.com/yast/yast-ycp-ui-bindings      SLE-15-SP6  b996152e119f28f6a32768e3666d63db7b6575d0
 "
 

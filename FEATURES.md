@@ -252,11 +252,11 @@ unit created for the purpose, every change confirmed with `systemctl is-active` 
 
 | Feature | Status | Notes |
 |---|---|---|
-| List of services: start mode, state, description | ✅ VM | `systemctl list-unit-files` / `list-units` |
-| Start / Stop (applied with Apply or OK) | ✅ VM | summary of changes, then "Apply all changes?" |
-| Start mode: On Boot / Manually / On Demand | ✅ VM | On Demand only for services with a socket unit |
-| Show Details | ✅ VM | `systemctl status` |
-| Show Log | ✅ VM | opens the journal module, filtered on the unit (hence the dependency on `yast2-journal-deb12`) |
+| List of services: start mode, state, description | ✅ VM, PC | `systemctl list-unit-files` / `list-units` |
+| Start / Stop (applied with Apply or OK) | ✅ VM, PC | summary of changes, then "Apply all changes?" |
+| Start mode: On Boot / Manually / On Demand | ✅ VM, PC | On Demand only for services with a socket unit; sockets with a dash in their name (`systemd-networkd.socket`) were ignored by yast2, fixed |
+| Show Details | ✅ VM, PC | `systemctl status` |
+| Show Log | ✅ VM, PC | opens the journal module, filtered on the unit (hence the dependency on `yast2-journal-deb12`) |
 | Default system target | ✅ VM | read; list from systemd (targets with `AllowIsolate=yes`); not changed during the tests |
 | Control center entry (group System) | ✅ VM | |
 | Cancel asks "Really abort?" | ✅ install test | |

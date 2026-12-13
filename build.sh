@@ -44,7 +44,7 @@ STAGE=$B/stage
 DEBS=$WORK/debs
 LOGS=$WORK/logs
 BRANCH=SLE-15-SP6
-DEBREV="~deb12+12"            # Debian version suffix of our packages
+DEBREV="~deb12+13"            # Debian version suffix of our packages
 MAINT="Jarod Boulanger-Flémal <admin@oui6.be>"
 JOBS=$(nproc)
 

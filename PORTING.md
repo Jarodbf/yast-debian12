@@ -696,6 +696,13 @@ yast-country (`debian12` branch), the rest of the package after the time zone:
   only talks to systemd, through `systemctl` and the `Yast2::Systemd` classes of yast2. Depends on
   `yast2-journal-deb12` for its "Show Log" button. 218 rspec examples (`build.sh services-manager-test`).
 - Checked on the VM with a throw-away unit: Start, Stop, start mode On Boot / Manually, Apply, details, log.
+- On the PC (2026-12-13), "On Demand" was missing for a service with a socket: yast2's
+  `Yast2::Systemd::SocketFinder` matched unit names with `\w+`, so every socket with a dash in its name
+  (`systemd-networkd.socket`, `zz-yast-sock.socket`) was ignored; only one-word names (`ssh`, `cups`) got
+  "On Demand". The names are now matched with dashes; template sockets (`foo@.socket`) are left out,
+  `systemctl show` refuses them and the whole map would be lost (yast-yast2 `debian12`). Checked: On
+  Demand chosen in the screen enables the socket and disables the service; "Start" then starts the
+  socket and the first connection starts the service.
 - `scripts/21-install-test.sh` opens it too. In a plain container systemd is not running: the list is empty
   there, so the install test checks the services list only when `/run/systemd/system` exists.
 
