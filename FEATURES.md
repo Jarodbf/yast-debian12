@@ -236,11 +236,11 @@ Ported on 2026-12-12. Debian 12 installs no syslog daemon by default: there is n
 
 | Feature | Status | Notes |
 |---|---|---|
-| Journal entries (last 24 hours by default) | ✅ VM | `yast2 journal` (yast-journal, unchanged: it runs `journalctl`) |
-| Filters: time interval, current or previous boot, units, files, priority | ✅ VM | `journalctl --list-boots --quiet` parsed the same way on Debian's systemd 252 |
-| Text search in the entries | ✅ tests | rspec |
+| Journal entries (last 24 hours by default) | ✅ VM, PC | `yast2 journal` (yast-journal, unchanged: it runs `journalctl`) |
+| Filters: time interval, current or previous boot, units, files, priority | ✅ VM, PC | `journalctl --list-boots --quiet` parsed the same way on Debian's systemd 252 |
+| Text search in the entries | ✅ tests, PC | 17 letters typed in 1.9 s instead of 19.5 s for 7,000 entries: the entries were formatted again for each letter (yast-journal `debian12`) |
 | "System Log" entry of the control center | ✅ VM | the journal module is shown as "Systemd Journal"; the file viewer entry became "Log Files" |
-| Log files viewer (`yast2 view_anymsg`) | ✅ VM, install test | default files: `/var/log/dpkg.log`, `/var/log/apt/history.log`, `/var/log/YaST2/y2log`, and `/var/log/syslog` when rsyslog is installed |
+| Log files viewer (`yast2 view_anymsg`) | ✅ VM, PC, install test | default files: `/var/log/dpkg.log`, `/var/log/apt/history.log`, `/var/log/YaST2/y2log`, and `/var/log/syslog` when rsyslog is installed; missing files of a list written by an older version are left out, and a missing default (`*/var/log/messages`) becomes the first log with content |
 | `/var/log/messages` missing (SUSE default) | ✅ tests | the viewer offers the journal module, which apt now finds (`yast2-journal` → `yast2-journal-deb12`); before: "Unable to locate package yast2-journal" |
 | `yast journal` command line | — | none on SUSE either: `journalctl` |
 
@@ -252,7 +252,7 @@ unit created for the purpose, every change confirmed with `systemctl is-active` 
 
 | Feature | Status | Notes |
 |---|---|---|
-| List of services: start mode, state, description | ✅ VM, PC | `systemctl list-unit-files` / `list-units` |
+| List of services: start mode, state, description | ✅ VM, PC | `systemctl list-unit-files` / `list-units`; the screen opens in 18 s instead of 39 s on the PC (130 services, 78 targets): yast2 read each unit with two `systemctl` calls, now one call for all (same states, checked) |
 | Start / Stop (applied with Apply or OK) | ✅ VM, PC | summary of changes, then "Apply all changes?" |
 | Start mode: On Boot / Manually / On Demand | ✅ VM, PC | On Demand only for services with a socket unit; sockets with a dash in their name (`systemd-networkd.socket`) were ignored by yast2, fixed |
 | Show Details | ✅ VM, PC | `systemctl status` |

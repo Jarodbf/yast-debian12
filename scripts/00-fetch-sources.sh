@@ -16,12 +16,12 @@ yast-core                https://github.com/yast/yast-core                 SLE-1
 yast-country             https://github.com/Jarodbf/yast-country           debian12    7349cc6ad8e6c9abb47bf648e6abd744c10b49a9
 yast-devtools            https://github.com/Jarodbf/yast-devtools          debian12    84670e0cdd4518810064678b13c2216bde1b6481
 yast-hardware-detection  https://github.com/yast/yast-hardware-detection   SLE-15-SP6  eb98f32275d71eabb65ea8a520aabb25c95cf5f3
-yast-journal             https://github.com/yast/yast-journal              SLE-15-SP6  c0782ee37b68b51a47d80f9950fe786fdd2d186d
+yast-journal             https://github.com/Jarodbf/yast-journal           debian12    30f9bf81ddf3f2e278dbffabd2c29122101782ad
 yast-services-manager    https://github.com/yast/yast-services-manager     SLE-15-SP6  1d3637f2500dc57fa1c8d76372673cbf8b30fd59
 yast-network             https://github.com/Jarodbf/yast-network           debian12    3d0a4e60a91d43deb948b8f75f1b52e4127d8bb3
 yast-ntp-client          https://github.com/Jarodbf/yast-ntp-client        debian12    9cb9637e6eb16a47ccc371d8f5a2528e31616b03
 yast-ruby-bindings       https://github.com/Jarodbf/yast-ruby-bindings     debian12    f8f0d2a29f781f3376c970455d9ec34e527ebf98
-yast-yast2               https://github.com/Jarodbf/yast-yast2             debian12    3010d6bfc75312f6dddf431a0eb65b59d6080529
+yast-yast2               https://github.com/Jarodbf/yast-yast2             debian12    f912be86c9d529a214f7fe4554ec551fac614efd
 yast-ycp-ui-bindings     https://github.com/yast/yast-ycp-ui-bindings      SLE-15-SP6  b996152e119f28f6a32768e3666d63db7b6575d0
 "
 

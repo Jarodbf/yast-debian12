@@ -23,7 +23,7 @@
 #   ntp-client      yast-ntp-client (systemd-timesyncd)     -> yast2-ntp-client-deb12
 #   time-test       rspec tests of the Debian code of country and ntp-client
 #   language-test   rspec tests of the language and keyboard modules
-#   journal         yast-journal (systemd journal, unchanged) -> yast2-journal-deb12
+#   journal         yast-journal (systemd journal, faster search) -> yast2-journal-deb12
 #   journal-test    rspec tests of yast-journal
 #   services-manager yast-services-manager (systemd, unchanged) -> yast2-services-manager-deb12
 #   services-manager-test rspec tests of yast-services-manager
@@ -44,7 +44,7 @@ STAGE=$B/stage
 DEBS=$WORK/debs
 LOGS=$WORK/logs
 BRANCH=SLE-15-SP6
-DEBREV="~deb12+13"            # Debian version suffix of our packages
+DEBREV="~deb12+14"            # Debian version suffix of our packages
 MAINT="Jarod Boulanger-Flémal <admin@oui6.be>"
 JOBS=$(nproc)
 
