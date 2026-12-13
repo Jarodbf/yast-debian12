@@ -19,6 +19,7 @@
 #   storage-compat  minimal stand-in for yast2-storage-ng   -> yast2-storage-compat-deb12
 #   libstorage      libstorage-ng (C++ library + Ruby bindings) -> libstorage-ng-deb12
 #   storage-ng      yast-storage-ng (Partitioner, y2storage) -> yast2-storage-ng-deb12
+#   libstorage-test unit tests of libstorage-ng (after libstorage)
 #   storage-ng-test rspec tests of yast-storage-ng
 #   network         yast2-network                           -> yast2-network-deb12
 #   network-test    rspec tests of the Debian code (ifupdown, NetworkManager)
@@ -597,6 +598,29 @@ step_storage-ng() {
   install_deb "$DEBS/${pkg}_${ver}_amd64.deb"
 }
 
+# Unit tests of libstorage-ng (boost), in the build folder of step libstorage.
+# The locale tests need de_CH, de_DE, en_GB and fr_FR. Expected failures:
+# systemcmd (Debian's /bin/sh, dash, reports a crashed command as 139, bash as
+# -127) and humanstring (French units "Mio" come from the translations, which
+# this port does not ship: English only).
+step_libstorage-test() {
+  apt-get install -y --no-install-recommends libboost-test-dev
+  local l
+  for l in de_CH de_DE en_GB fr_FR en_US; do
+    sed -i "s/^# *\($l.UTF-8\)/\1/" /etc/locale.gen
+  done
+  locale-gen
+  local dir=$B/libstorage-ng
+  [ -f "$dir/Makefile" ] || { echo "run step libstorage first"; exit 1; }
+  # sources copied from a Windows folder are all executable: the test of a
+  # non-executable command uses segfaulter.cc
+  chmod -x "$dir"/testsuite/helpers/*.cc
+  ( cd "$dir" && make -k -j"$JOBS" check XFAIL_TESTS="systemcmd.test humanstring.test" > "$LOGS/libstorage-test.log" 2>&1 ) || {
+    grep -h '^FAIL\|^ERROR' $(find "$dir/testsuite" -name test-suite.log); exit 1; }
+  find "$dir/testsuite" -name test-suite.log -exec grep -h '^# \(TOTAL\|PASS\|FAIL\|XFAIL\|ERROR\)' {} + |
+    awk '{n[$2]+=$3} END {printf "libstorage-ng tests: %d total, %d pass, %d xfail, %d fail, %d error\n", n["TOTAL:"], n["PASS:"], n["XFAIL:"], n["FAIL:"], n["ERROR:"]}'
+}
+
 step_storage-ng-test() {
   sync_src yast-storage-ng
   ( cd "$B/yast-storage-ng" && TERM=${TERM:-xterm} rspec --pattern "test/**/*_test.rb" > "$LOGS/storage-ng-test-rspec.log" 2>&1 ) ||
@@ -791,7 +815,7 @@ step_smoke() {
 
 # --------------------------------------------------------------------------
 
-[ $# -gt 0 ] || { sed -n '2,34p' "$0"; exit 1; }
+[ $# -gt 0 ] || { sed -n '2,35p' "$0"; exit 1; }
 for s in "$@"; do
   declare -F "step_$s" >/dev/null || { echo "Unknown step: $s"; exit 1; }
 done

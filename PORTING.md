@@ -745,12 +745,19 @@ syslog daemon by default (rsyslog is optional), so the file does not exist; YaST
   default is replaced by the first log with content (`/var/log/boot.log` exists but is empty).
 - `scripts/21-install-test.sh` also opens `yast2 journal` and `yast2 view_anymsg` (22 checks).
 
-### Storage: the Partitioner (2026-12-13, `~deb12+13`)
+### Storage: the Partitioner (2026-12-13, `~deb12+14`)
 `yast2 partitioner` (also `yast2 storage`, `yast2 disk`) in ncurses, with the Y2Storage library that
 yast-network and the time zone module use.
 - Sources: `libstorage-ng` (no `SLE-15-SP6` branch upstream, only `master` after SP4: tag `4.5.219`,
   2024-08-01, the last one before the final state of yast-storage-ng `SLE-15-SP6`, 4.6.18) and
   `yast-storage-ng` (`SLE-15-SP6`), each with a `debian12` branch.
+- Later upstream fixes taken into libstorage-ng `debian12` (cherry-picked from `master`, internal code
+  only: the Ruby API used by yast-storage-ng 4.6.18 does not change): optimal I/O size in the size of
+  LUKS and RAID devices (bsc#1236687), check after creating a named MD RAID, sysfs name of numeric
+  named MD RAIDs (bsc#1246331), `nvme --output-format` (bsc#1247053), encryption names with spaces in
+  crypttab (bsc#1247173), `udevadm settle` before removing an encryption layer (bsc#1279918). Not
+  taken: the LVM devices-file handling (bsc#1246066, needs other changes of `master`). The
+  `SLE-15-SP7` branch of yast-storage-ng only adds s390 pervasive encryption (newer libstorage-ng API).
 - Packages: `libstorage-ng-deb12` (C++ library, headers, Ruby module `storage.so`, `udev-filters.json`,
   the `probe`/`display` tools; no Python module, no API docs, no translations) and
   `yast2-storage-ng-deb12`. Steps `libstorage`, `storage-ng`, `storage-ng-test` of `build.sh`; their
@@ -775,6 +782,14 @@ ids parted knows as flags:
 - `/etc/mdadm/mdadm.conf` instead of SUSE's `/etc/mdadm.conf` (Debian's mdadm and its initramfs hook
   read the former; the RAID was written to a file Debian ignores). The `ARRAY` line is added to the
   Debian file, its other lines are kept.
+- bcache: libstorage-ng calls the `bcache` command of bcache-tools 1.1 (SUSE); Debian 12 has
+  bcache-tools 1.0.8, with only `make-bcache` and `bcache-super-show`. When `/usr/sbin/bcache` is
+  missing, `make-bcache -B|-C` creates the devices and the rest goes through the kernel's sysfs
+  interface, as the `bcache` command does: `/sys/fs/bcache/register`, `…/bcache/cache_mode`,
+  `attach`, `detach`, `stop`, `/sys/fs/bcache/<set>/unregister` (`storage/Devices/BcacheTools.h`).
+- Unit tests (`build.sh libstorage-test`): `/etc/mdadm/mdadm.conf` in the mockups, ids set through
+  sfdisk with an old parted. Expected failures: `systemcmd` (dash reports a crashed command as 139)
+  and `humanstring` (French units come from the translations, not shipped). 264 of 266 pass.
 
 **yast-storage-ng `debian12`**:
 - Package names of the storage features (`storage_feature.rb`): `btrfsprogs` → `btrfs-progs`,
@@ -782,14 +797,25 @@ ids parted knows as flags:
   `reiserfsprogs`, `ntfsprogs` (part of `ntfs-3g`) dropped; snapshots need no package (SUSE's snapper
   setup is only offered during an installation).
 - `disk_analyzer.rb` required `y2packager/repository`, which needs `InstURL` of yast2-packager (not
-  ported): `require "y2storage"` failed on the VM (in the tests the module is mocked). Without it, no
-  installation repository lives on a local disk.
+  ported): `require "y2storage"` failed on the VM (in the tests the module is mocked). It is loaded
+  only when present; otherwise `Y2Storage::AptRepositories` gives the devices of the local apt
+  sources (`file:`/`copy:` folders and the `cdrom:` disc, one-line and deb822 formats, devices found
+  with `findmnt`, mounted or in fstab), which the guided proposal keeps out of the candidate disks,
+  as SUSE does for `hd:` and `dvd:` repositories.
+- Missing tools of the storage hardware (`Y2Storage::MissingStorageTools`, before each probing of
+  the Partitioner, not the read-only one of other modules): SUSE's installer puts multipath-tools,
+  dmraid, mdadm or bcache-tools on the system when the hardware needs them; on Debian they are
+  optional and without them libstorage-ng silently sees nothing. YaST now looks at what the kernel
+  sees — disks with the same WWID in sysfs (several paths), blkid signatures of BIOS RAID (dmraid),
+  Linux/Intel/DDF RAID (mdadm) and bcache — and shows SUSE's window "The following package needs to
+  be installed to fully analyze the system"; after apt the devices are set up as the Debian packages
+  do at boot (`multipath`, `dmraid -ay`, `mdadm --assemble --scan`, bcache registration).
 - Tests: package names, and the partitions of device-mapper devices (multipath, BIOS RAID) are named
   `<name>pN` by libstorage-ng outside SUSE (`<name>-partN` on SUSE).
 - The SUSE fillup templates (`/etc/sysconfig/storage`) are not packaged: without the file, the defaults
   apply (mount by UUID, as Debian's installer does).
 
-Checks: 9687 rspec examples, 0 failures (`build.sh storage-ng-test`). On the VM (3 spare 2 GiB disks
+Checks: rspec 9687 examples, 0 failures at the first milestone (`build.sh storage-ng-test`). On the VM (3 spare 2 GiB disks
 sdb–sdd, system disk sda never touched), real state checked each time with `lsblk`, `blkid`,
 `parted`/`sfdisk -l`, `/proc/mdstat`, `pvs`/`vgs`/`lvs`, `/etc/fstab`, `/etc/crypttab`,
 `/etc/mdadm/mdadm.conf`:
@@ -805,10 +831,18 @@ sdb–sdd, system disk sda never touched), real state checked each time with `ls
   fstab) left closed.
 - yast-network (`filesystem_in_network?("/")`) and the time zone (`windows_system?`) now get their
   answer from the real library.
+- bcache (`~deb12+14`): RAID, LVM and LUKS removed from sdc/sdd, cache set on sdc1, `/dev/bcache0`
+  on sdd1 in writeback with ext4 on `/mnt/ybcache` (bcache-tools installed by apt): `cache_mode`
+  `[writeback]`, set in `/sys/fs/bcache`, mounted, fstab line; the `ARRAY` line left mdadm.conf and
+  the crypttab line was removed.
+- Missing tool window: bcache stopped and unregistered, bcache-tools purged, `yast2 partitioner`
+  shows "The following package needs to be installed…: bcache-tools"; Install → apt, devices
+  registered, the Partitioner lists `bcache0` (sdc1 "Bcache caching", sdd1 "Backing of bcache0").
 
 Limits: `update-initramfs` is not run after a RAID change (needed only for a RAID used at boot);
-NFS in the Partitioner needs yast2-nfs-client (not ported); multipath, DM RAID, bcache, iSCSI/FCoE, s390
-DASD not tested (no hardware). `mdadm` pulls in an MTA (`exim4`) through its Recommends, as
+NFS in the Partitioner needs yast2-nfs-client (not ported); multipath, DM RAID, iSCSI/FCoE, s390 DASD
+not tested on hardware (the missing tool check is covered by rspec). As on SUSE, deleting a closed
+LUKS volume leaves the fstab line of the file system inside it (libstorage-ng cannot see it). `mdadm` pulls in an MTA (`exim4`) through its Recommends, as
 `apt install mdadm` does.
 
 ### YaST libraries (autotools)

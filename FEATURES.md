@@ -281,9 +281,12 @@ each change confirmed with `lsblk`, `blkid`, `parted`/`sfdisk -l`, `/etc/fstab`,
 | LVM: volume group, logical volume | ✅ VM | through the Y2Storage API; read back by the Partitioner |
 | Encryption (LUKS2) | ✅ VM | through the Y2Storage API; `/etc/crypttab` line, removed with the device |
 | Delete (partitions, RAID, VG, encrypted volume) | ✅ VM | fstab and crypttab lines removed |
-| Resize, move, Btrfs subvolumes, bcache, tmpfs | ⏳ | not tested yet |
+| bcache (cache set, backing device, cache mode) | ✅ VM | `make-bcache` + sysfs (Debian has no `bcache` command); bcache-tools installed by apt |
+| Missing tools of the hardware (multipath-tools, dmraid, mdadm, bcache-tools) | ✅ VM (bcache), rspec | window "needs to be installed to fully analyze the system" → apt, devices set up |
+| Local apt sources (`file:`, `cdrom:`) kept out of the candidate disks | ✅ rspec | replaces the zypper repositories of y2packager |
+| Resize, move, Btrfs subvolumes, tmpfs | ⏳ | not tested yet |
 | NFS | — | needs yast2-nfs-client, not ported |
-| Multipath, DM RAID (BIOS RAID), iSCSI, FCoE, DASD | — | no hardware in the VM |
+| Multipath, DM RAID (BIOS RAID), iSCSI, FCoE, DASD | — | no hardware in the VM (tools offered when detected) |
 | Snapshots (snapper) | — | SUSE's snapper setup is only offered during an installation |
 | `update-initramfs` after a RAID change | — | not run (only needed for a RAID used at boot) |
 
