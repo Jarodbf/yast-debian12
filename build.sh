@@ -754,8 +754,9 @@ step_check() {
   log "line endings"
   tmp=$(mktemp -d)
   for f in "${debs[@]}"; do dpkg-deb -x "$f" "$tmp"; done
-  bad=$(grep -rlIP '
-$' "$tmp" || true)
+  # (the pattern stays text: a raw CR here was once turned into a line
+  # break, and grep then failed quietly)
+  bad=$(grep -rlIP '\r$' "$tmp" || true)
   rm -rf "$tmp"
   [ -z "$bad" ] || { echo "CRLF line endings in:"; echo "$bad"; exit 1; }
   log "versions"
