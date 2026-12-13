@@ -577,9 +577,12 @@ Found by the scenarios on the VM (`scripts/19-time-scenarios.rb`) and fixed:
   it read; on Debian the file is read with `.target.string`.
 - `hwclock --set --date="12/6/2026 18:52:42"`: util-linux 2.38 refuses this format ("invalid date"), so
   setting the time by hand left the hardware clock unchanged; on Debian YaST gives an ISO date.
-- Debian 12's systemd no longer writes `/etc/timezone`; `/etc/localtime` is the reference.
+- Debian 12's systemd does not write `/etc/timezone`, but Debian's tzdata (`dpkg-reconfigure tzdata`)
+  still keeps the zone name there and some programs read it: it stayed `Europe/Brussels` after
+  choosing `Europe/Paris` (found on the PC). YaST writes it after `timedatectl set-timezone` when the
+  file exists, as tzdata's postinst does; `/etc/localtime` stays the reference.
 
-Tests: `build.sh time-test` (211 + 90 rspec examples, 0 failures; `test/ntp_client_test.rb` left out:
+Tests: `build.sh time-test` (211 + 96 rspec examples, 0 failures; `test/ntp_client_test.rb` left out:
 its chrony fixture uses `iburst`, which the chrony lens of Debian's augeas 1.14 rejects).
 `scripts/19-time-scenarios.rb` on the VM, all PASS: servers, static policy, server test (pool,
 unreachable address, unknown name), manual mode, sync once after a clock one hour wrong, start on boot,

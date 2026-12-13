@@ -164,7 +164,9 @@ when "timezone"
   tz.Save
   check(timedate("Timezone") == "America/New_York", "timedatectl: America/New_York")
   check(File.readlink("/etc/localtime").end_with?("America/New_York"), "/etc/localtime link")
-  # Debian 12 systemd no longer writes /etc/timezone: /etc/localtime is the reference
+  # systemd does not write /etc/timezone (Debian's tzdata does): YaST updates it when present
+  check(!File.exist?("/etc/timezone") || File.read("/etc/timezone") == "America/New_York\n",
+    "/etc/timezone follows (when present)")
   check(sh("date +%Z").strip.match?(/E[SD]T/), "local time in EST/EDT")
   check(!File.exist?("/etc/sysconfig/clock"), "no /etc/sysconfig/clock")
   tz = timezone_module
@@ -172,6 +174,8 @@ when "timezone"
   tz.Set(original, true)
   tz.Save
   check(timedate("Timezone") == original, "back to #{original}")
+  check(!File.exist?("/etc/timezone") || File.read("/etc/timezone") == "#{original}\n",
+    "/etc/timezone back to #{original}")
 when "rtc"
   tz = timezone_module
   check(tz.hwclock == "-u", "hardware clock in UTC")

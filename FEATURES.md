@@ -188,7 +188,7 @@ the VM with `scripts/19-time-scenarios.rb` (53 checks) and on a fresh Debian 12 
 
 | Feature | Status | Notes |
 |---|---|---|
-| Time zone change (`yast2 timezone`) | ✅ VM | `timedatectl set-timezone`; `/etc/localtime` link, local time, read back, back to the old zone |
+| Time zone change (`yast2 timezone`) | ✅ VM, PC | `timedatectl set-timezone`; `/etc/localtime` link and `/etc/timezone` (kept by Debian's tzdata), local time, read back, back to the old zone |
 | Hardware clock in UTC or local time | ✅ VM | `timedatectl set-local-rtc`; `/etc/adjtime` and read back, both ways |
 | Date and time set by hand | ✅ VM | system and hardware clocks set, synchronization stopped first, then synchronized again |
 | NTP servers | ✅ VM | drop-in `/etc/systemd/timesyncd.conf.d/50-yast.conf`; used by timesyncd (`timedatectl show-timesync`), clock synchronized, read back |
