@@ -17,6 +17,9 @@
 #   yast2           yast2 library (common Ruby modules)     -> yast2-deb12
 #   smoke           quick test without UI: Ruby -> YaST -> SCR -> .probe agent
 #   storage-compat  minimal stand-in for yast2-storage-ng   -> yast2-storage-compat-deb12
+#   libstorage      libstorage-ng (C++ library + Ruby bindings) -> libstorage-ng-deb12
+#   storage-ng      yast-storage-ng (Partitioner, y2storage) -> yast2-storage-ng-deb12
+#   storage-ng-test rspec tests of yast-storage-ng
 #   network         yast2-network                           -> yast2-network-deb12
 #   network-test    rspec tests of the Debian code (ifupdown, NetworkManager)
 #   country         yast-country (time zone, language, keyboard) -> yast2-country-deb12
@@ -41,8 +44,8 @@ WORK=${WORK:-/work}       # project folder (GitHub Actions: the checkout)
 SRC=$WORK/src
 B=/build
 STAGE=$B/stage
-DEBS=$WORK/debs
-LOGS=$WORK/logs
+DEBS=${DEBS:-$WORK/debs}   # output folders can be moved (second build container)
+LOGS=${LOGS:-$WORK/logs}
 BRANCH=SLE-15-SP6
 DEBREV="~deb12+14"            # Debian version suffix of our packages
 MAINT="Jarod Boulanger-Flémal <admin@oui6.be>"
@@ -109,6 +112,8 @@ declare -A PKG_LICENSE=(
   [yast2-journal-deb12]="GPL-2.0-only OR GPL-3.0-only|https://github.com/yast/yast-journal"
   [yast2-services-manager-deb12]="GPL-2.0-or-later|https://github.com/yast/yast-services-manager"
   [yast2-storage-compat-deb12]="GPL-2.0-only|YaST Debian 12 port (compat/y2storage)"
+  [libstorage-ng-deb12]="GPL-2.0-only|https://github.com/openSUSE/libstorage-ng"
+  [yast2-storage-ng-deb12]="GPL-2.0-only OR GPL-3.0-only|https://github.com/yast/yast-storage-ng"
   [ruby-cfa-deb12]="LGPL-3.0-only|https://rubygems.org/gems/cfa"
   [ruby-cheetah-deb12]="MIT|https://rubygems.org/gems/cheetah"
   [ruby-abstract-method-deb12]="MIT|https://rubygems.org/gems/abstract_method"
@@ -520,6 +525,85 @@ step_storage-compat() {
   install_deb "$DEBS/${pkg}_${ver}_amd64.deb"
 }
 
+# --------------------------------------------------------------------------
+# Storage: libstorage-ng + yast-storage-ng (the Partitioner)
+# --------------------------------------------------------------------------
+
+# Build dependencies of libstorage-ng and of the yast-storage-ng tests (kept
+# here, apart from step_deps, so the storage steps stand on their own)
+storage_build_deps() {
+  apt-get install -y --no-install-recommends \
+    swig libxml2-dev libjson-c-dev python3-dev graphviz \
+    ruby-test-unit ruby-dbus parted lsscsi locales
+  # the yast-storage-ng tests run with LC_ALL=en_US.UTF-8
+  if ! locale -a | grep -qi '^en_US.utf8$'; then
+    sed -i 's/^# *\(en_US.UTF-8\)/\1/' /etc/locale.gen
+    locale-gen
+  fi
+}
+
+# libstorage-ng: autotools. The version is the last upstream tag of the
+# debian12 branch, written to VERSION (upstream's git2log does the same).
+step_libstorage() {
+  storage_build_deps
+  sync_src_keep libstorage-ng
+  local dir=$B/libstorage-ng pkg=libstorage-ng-deb12
+  git config --global --add safe.directory "$SRC/libstorage-ng"
+  git -C "$SRC/libstorage-ng" describe --tags --abbrev=0 > "$dir/VERSION"
+  local ver; ver=$(cat "$dir/VERSION")$DEBREV
+  ( cd "$dir"
+    if [ ! -x configure ]; then
+      libtoolize
+      aclocal
+      autoconf
+      autoheader
+      automake --add-missing --foreign
+    fi
+    # Debian keeps ruby/config.h in the multiarch folder (rubyarchhdrdir)
+    [ -f Makefile ] || ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc \
+      CPPFLAGS="-I$(ruby -rrbconfig -e 'print RbConfig::CONFIG["rubyarchhdrdir"]')"
+    make -j"$JOBS"
+    rm -rf "${STAGE:?}/$pkg"
+    make install DESTDIR="$STAGE/$pkg" )
+  # Ruby bindings only: no Python module or tests, no libtool archives, no
+  # API docs; English only, like the rest of the port (no translations)
+  find "$STAGE/$pkg" -name '*.la' -delete
+  rm -rf "$STAGE/$pkg"/usr/lib/python3* "$STAGE/$pkg"/usr/lib/libstorage-ng/integration-tests \
+    "$STAGE/$pkg"/usr/share/doc/libstorage-ng/autodocs "$STAGE/$pkg"/usr/share/locale
+  make_deb "$pkg" "$ver" "libstorage-ng - storage library with Ruby bindings" \
+    "ruby, parted, fdisk, lsscsi, udev, dmsetup, e2fsprogs"
+  install_deb "$DEBS/${pkg}_${ver}_amd64.deb"
+}
+
+# yast-storage-ng: the Partitioner (yast2 storage / yast2 disk) and the
+# Y2Storage library. It replaces the stand-in yast2-storage-compat-deb12.
+step_storage-ng() {
+  sync_src yast-storage-ng
+  local pkg=yast2-storage-ng-deb12
+  local ver; ver=$(spec_version "$B/yast-storage-ng")$DEBREV
+  rm -rf "${STAGE:?}/$pkg"
+  ( cd "$B/yast-storage-ng" && rake install DESTDIR="$STAGE/$pkg" )
+  # no sysconfig on Debian: without /etc/sysconfig/storage the defaults apply (mount by UUID)
+  rm -rf "$STAGE/$pkg/usr/share/fillup-templates"
+  make_deb "$pkg" "$ver" "YaST - storage: the Partitioner and the Y2Storage library" \
+    "yast2-deb12, libstorage-ng-deb12, ruby-dbus"
+  # the real library replaces the stand-in (same Ruby file y2storage.rb)
+  local ctl; ctl=$(mktemp -d)
+  dpkg-deb -R "$DEBS/${pkg}_${ver}_amd64.deb" "$ctl"
+  sed -i '/^Depends:/a Provides: yast2-storage-compat-deb12\nReplaces: yast2-storage-compat-deb12\nConflicts: yast2-storage-compat-deb12' "$ctl/DEBIAN/control"
+  dpkg-deb --root-owner-group --build "$ctl" "$DEBS/${pkg}_${ver}_amd64.deb" >/dev/null
+  rm -rf "$ctl"
+  dpkg-deb -f "$DEBS/${pkg}_${ver}_amd64.deb" Provides Replaces Conflicts
+  install_deb "$DEBS/${pkg}_${ver}_amd64.deb"
+}
+
+step_storage-ng-test() {
+  sync_src yast-storage-ng
+  ( cd "$B/yast-storage-ng" && TERM=${TERM:-xterm} rspec --pattern "test/**/*_test.rb" > "$LOGS/storage-ng-test-rspec.log" 2>&1 ) ||
+    { tail -60 "$LOGS/storage-ng-test-rspec.log" | tr -cd '[:print:]\n'; exit 1; }
+  grep -a -E '^[0-9]+ examples' "$LOGS/storage-ng-test-rspec.log"
+}
+
 step_network() {
   sync_src yast-network
   local ver; ver=$(spec_version "$B/yast-network")$DEBREV
@@ -706,7 +790,7 @@ step_smoke() {
 
 # --------------------------------------------------------------------------
 
-[ $# -gt 0 ] || { sed -n '2,31p' "$0"; exit 1; }
+[ $# -gt 0 ] || { sed -n '2,34p' "$0"; exit 1; }
 for s in "$@"; do
   declare -F "step_$s" >/dev/null || { echo "Unknown step: $s"; exit 1; }
 done

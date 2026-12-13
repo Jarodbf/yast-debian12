@@ -262,6 +262,31 @@ unit created for the purpose, every change confirmed with `systemctl is-active` 
 | Cancel asks "Really abort?" | ✅ install test | |
 | `yast services-manager` command line | — | none on SUSE either: `systemctl` |
 
+## Partitioner (`yast2 partitioner`, `yast2 storage`)
+
+Ported on 2026-12-13 (first milestone). libstorage-ng and yast-storage-ng with Debian's tools: parted 3.5 plus
+sfdisk (util-linux) for the partition types parted 3.5 cannot handle, lvm2, mdadm (`/etc/mdadm/mdadm.conf`),
+cryptsetup; missing tools are installed by apt when a feature is used. Checked on the VM on 3 spare 2 GiB disks,
+each change confirmed with `lsblk`, `blkid`, `parted`/`sfdisk -l`, `/etc/fstab`, `/etc/crypttab`.
+
+| Feature | Status | Notes |
+|---|---|---|
+| Reading the disks (MS-DOS, GPT, extended/logical, swap, RAID, LVM, LUKS) | ✅ VM | real MS-DOS partition types read with `sfdisk --json` (parted 3.5 does not give them) |
+| New partition table (GPT, MS-DOS) | ✅ VM | removes the devices above it (RAID, LVM, LUKS), unmounting them first if asked |
+| Add a partition: size, role, file system, mount point | ✅ VM | ext4, XFS in the screens; mounted at once, `/etc/fstab` by UUID, comments of fstab kept |
+| Installation of the needed packages | ✅ VM | "xfsprogs needs to be installed" window → apt; lvm2, mdadm, cryptsetup likewise |
+| Partition id (swap, RAID, LVM, NTFS, FAT…) | ✅ VM | parted flags, otherwise `sfdisk --part-type` (MS-DOS byte, GPT GUID) |
+| Swap partition | ✅ VM | `swapon` at once, fstab |
+| Software RAID (MD) | ✅ VM | RAID1 through the Y2Storage API; `ARRAY` line in `/etc/mdadm/mdadm.conf`, assembled after reboot |
+| LVM: volume group, logical volume | ✅ VM | through the Y2Storage API; read back by the Partitioner |
+| Encryption (LUKS2) | ✅ VM | through the Y2Storage API; `/etc/crypttab` line, removed with the device |
+| Delete (partitions, RAID, VG, encrypted volume) | ✅ VM | fstab and crypttab lines removed |
+| Resize, move, Btrfs subvolumes, bcache, tmpfs | ⏳ | not tested yet |
+| NFS | — | needs yast2-nfs-client, not ported |
+| Multipath, DM RAID (BIOS RAID), iSCSI, FCoE, DASD | — | no hardware in the VM |
+| Snapshots (snapper) | — | SUSE's snapper setup is only offered during an installation |
+| `update-initramfs` after a RAID change | — | not run (only needed for a RAID used at boot) |
+
 ## Work done, in order
 
 1. ~~**DNS**~~: done on 2026-12-04 (`scripts/09-dns-tests.sh`, 18 checks OK on the VM).
@@ -296,3 +321,7 @@ unit created for the purpose, every change confirmed with `systemctl is-active` 
     start, stop, start mode, details and log of a test unit on the VM; installation test).
 17. ~~**Language and keyboard**~~: done on 2026-12-12 (locales, `/etc/default/locale`, `/etc/default/keyboard`;
     `scripts/22-language-keyboard-scenarios.sh` all PASS on the VM; installation test).
+18. **Partitioner** (first milestone done on 2026-12-13): `libstorage-ng-deb12` + `yast2-storage-ng-deb12`, replacing
+    the stand-in `yast2-storage-compat-deb12`; partition, format, mount, RAID, LVM, LUKS and deletion checked on
+    spare disks of the VM, 9687 rspec examples. Next: resize, Btrfs, the remaining screens (RAID, LVM, encryption
+    wizards) driven in ncurses.

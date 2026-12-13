@@ -94,6 +94,8 @@ SUSE tools are replaced by their Debian equivalents (apt/dpkg…) rather than po
 `compat/y2storage/lib/y2storage.rb` → package `yast2-storage-compat-deb12`.
 Only `StorageManager.instance.staging.filesystem_in_network?(mp)` is provided, implemented
 with `findmnt` (NFS, CIFS, Ceph…) and `lsblk -s -o TRAN` (iSCSI, FCoE).
+Since 2026-12-13 the real library replaces it: `yast2-storage-ng-deb12` (Provides, Replaces and
+Conflicts `yast2-storage-compat-deb12`), see "Storage: the Partitioner" below.
 
 ### Missing SUSE modules, not stubbed (only loaded outside the normal mode)
 - `AutoInstall` (AutoYaST), `Proxy` (install.inf conversion), `Packages` (yast2-packager, remote VNC).
@@ -742,6 +744,72 @@ syslog daemon by default (rsyslog is optional), so the file does not exist; YaST
   asked to start the journal. On Debian the listed files that do not exist are left out, and a missing
   default is replaced by the first log with content (`/var/log/boot.log` exists but is empty).
 - `scripts/21-install-test.sh` also opens `yast2 journal` and `yast2 view_anymsg` (22 checks).
+
+### Storage: the Partitioner (2026-12-13, `~deb12+13`)
+`yast2 partitioner` (also `yast2 storage`, `yast2 disk`) in ncurses, with the Y2Storage library that
+yast-network and the time zone module use.
+- Sources: `libstorage-ng` (no `SLE-15-SP6` branch upstream, only `master` after SP4: tag `4.5.219`,
+  2024-08-01, the last one before the final state of yast-storage-ng `SLE-15-SP6`, 4.6.18) and
+  `yast-storage-ng` (`SLE-15-SP6`), each with a `debian12` branch.
+- Packages: `libstorage-ng-deb12` (C++ library, headers, Ruby module `storage.so`, `udev-filters.json`,
+  the `probe`/`display` tools; no Python module, no API docs, no translations) and
+  `yast2-storage-ng-deb12`. Steps `libstorage`, `storage-ng`, `storage-ng-test` of `build.sh`; their
+  build dependencies are installed by the step (`swig`, `libxml2-dev`, `libjson-c-dev`, `python3-dev`
+  — configure checks it —, `ruby-test-unit`, `ruby-dbus`, `lsscsi`, locale `en_US.UTF-8` for the tests).
+- Build: `libstorage-ng` is autotools; the version is `git describe` of the `debian12` branch (upstream
+  writes `VERSION` with its git2log). Debian keeps `ruby/config.h` in the multiarch folder: `configure`
+  gets `CPPFLAGS=-I<rubyarchhdrdir>`.
+- The tool paths of libstorage-ng (`/sbin/…`) work as they are on Debian 12 (merged `/usr`). Runtime
+  dependencies: parted, fdisk (sfdisk), lsscsi, util-linux, udev, dmsetup, e2fsprogs. The tools of a
+  feature (lvm2, mdadm, cryptsetup, xfsprogs, btrfs-progs…) are installed by YaST through apt when
+  the feature is used, as on SUSE.
+
+**libstorage-ng `debian12`** — Debian 12 has parted 3.5. libstorage-ng already adapts to upstream
+parted, but without the `type` command (parted 3.6) or SUSE's patches it could only set the partition
+ids parted knows as flags:
+- `sfdisk --part-type` (util-linux) sets the other ids: hex byte on MS-DOS, type GUID on GPT (swap on
+  MS-DOS, NTFS, FAT32, Linux home…). Before, 4062 rspec examples of yast-storage-ng failed on
+  `Partition#id=` and a swap partition on MS-DOS could not be created.
+- The JSON of parted 3.5 has no `type-id` for MS-DOS partitions: every partition without a flag
+  (extended, NTFS, FAT…) was read as Linux. `sfdisk --json` now gives the real type byte when probing.
+- `/etc/mdadm/mdadm.conf` instead of SUSE's `/etc/mdadm.conf` (Debian's mdadm and its initramfs hook
+  read the former; the RAID was written to a file Debian ignores). The `ARRAY` line is added to the
+  Debian file, its other lines are kept.
+
+**yast-storage-ng `debian12`**:
+- Package names of the storage features (`storage_feature.rb`): `btrfsprogs` → `btrfs-progs`,
+  `device-mapper` → `dmsetup`, `nilfs-utils` → `nilfs-tools`, `nfs-client` → `nfs-common`, `reiserfs` →
+  `reiserfsprogs`, `ntfsprogs` (part of `ntfs-3g`) dropped; snapshots need no package (SUSE's snapper
+  setup is only offered during an installation).
+- `disk_analyzer.rb` required `y2packager/repository`, which needs `InstURL` of yast2-packager (not
+  ported): `require "y2storage"` failed on the VM (in the tests the module is mocked). Without it, no
+  installation repository lives on a local disk.
+- Tests: package names, and the partitions of device-mapper devices (multipath, BIOS RAID) are named
+  `<name>pN` by libstorage-ng outside SUSE (`<name>-partN` on SUSE).
+- The SUSE fillup templates (`/etc/sysconfig/storage`) are not packaged: without the file, the defaults
+  apply (mount by UUID, as Debian's installer does).
+
+Checks: 9687 rspec examples, 0 failures (`build.sh storage-ng-test`). On the VM (3 spare 2 GiB disks
+sdb–sdd, system disk sda never touched), real state checked each time with `lsblk`, `blkid`,
+`parted`/`sfdisk -l`, `/proc/mdstat`, `pvs`/`vgs`/`lvs`, `/etc/fstab`, `/etc/crypttab`,
+`/etc/mdadm/mdadm.conf`:
+- the Partitioner lists sda (MS-DOS: ext4 `/`, extended, swap), sdb–sdd, RAID and LVM;
+- in the ncurses screens: GPT created on sdb, ext4 partition mounted on `/mnt/ytest`; XFS partition:
+  YaST asked to install `xfsprogs`, apt installed it, partition formatted and mounted; "Create New
+  Partition Table" on sdc and sdd removed the RAID, the volume group and the encrypted volume above
+  them (mounted devices unmounted first), and their lines in fstab and crypttab;
+- through the Y2Storage API (`StorageManager#commit`, same path as the Partitioner, packages through
+  `PackageHandler`): MS-DOS swap partition (type 82), RAID1 `md0` with ext4, LVM volume group with an
+  LUKS2 logical volume (argon2id) and ext4; lvm2, mdadm and cryptsetup installed by apt;
+- after a reboot: `md0` assembled and mounted, swaps on, the LUKS volume (`noauto` in crypttab and
+  fstab) left closed.
+- yast-network (`filesystem_in_network?("/")`) and the time zone (`windows_system?`) now get their
+  answer from the real library.
+
+Limits: `update-initramfs` is not run after a RAID change (needed only for a RAID used at boot);
+NFS in the Partitioner needs yast2-nfs-client (not ported); multipath, DM RAID, bcache, iSCSI/FCoE, s390
+DASD not tested (no hardware). `mdadm` pulls in an MTA (`exim4`) through its Recommends, as
+`apt install mdadm` does.
 
 ### YaST libraries (autotools)
 `y2tool get-lib` returns `lib` on Debian: the YaST libraries go to `/usr/lib`
