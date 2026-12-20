@@ -787,6 +787,19 @@ ids parted knows as flags:
   missing, `make-bcache -B|-C` creates the devices and the rest goes through the kernel's sysfs
   interface, as the `bcache` command does: `/sys/fs/bcache/register`, `…/bcache/cache_mode`,
   `attach`, `detach`, `stop`, `/sys/fs/bcache/<set>/unregister` (`storage/Devices/BcacheTools.h`).
+- Resize: in script mode upstream parted 3.5 refuses to shrink a partition ("Shrinking a partition
+  can cause data loss, are you sure you want to continue?") and, without SUSE's `--ignore-busy`, to
+  resize a mounted one ("Partition … is being used"). `resizepart` then runs with parted's
+  `---pretend-input-tty` and the answers "Yes" on stdin (`LC_ALL=C`); parted tells the kernel the new
+  size as usual (checked on mounted partitions).
+- Tool paths: btrfs-progs and efibootmgr install their programs in `/bin` on Debian (SUSE: `/sbin`,
+  `/usr/sbin`): `BTRFS_BIN` and `EFIBOOTMGR_BIN` are `/usr/bin/…` (creating a subvolume failed with
+  "Command not found"). All the other paths of `StorageDefines.h` were checked with `apt-file`: only
+  `/` against `/usr` differences, which merged `/usr` covers (bcachefs and the s390 tools are not in
+  Debian).
+- btrfs-progs 6.2 (Debian 12) aborts on `btrfs --format json qgroup show` ("INTERNAL ERROR: unknown
+  unit base"); upstream assumed it fixed in 6.2. With quotas on, probing failed and the Partitioner
+  closed ("Devicegraph contains errors"). JSON is used from 6.3 on, the text output before.
 - Unit tests (`build.sh libstorage-test`): `/etc/mdadm/mdadm.conf` in the mockups, ids set through
   sfdisk with an old parted. Expected failures: `systemcmd` (dash reports a crashed command as 139)
   and `humanstring` (French units come from the translations, not shipped). 264 of 266 pass.
@@ -835,6 +848,15 @@ sdb–sdd, system disk sda never touched), real state checked each time with `ls
   on sdd1 in writeback with ext4 on `/mnt/ybcache` (bcache-tools installed by apt): `cache_mode`
   `[writeback]`, set in `/sys/fs/bcache`, mounted, fstab line; the `ARRAY` line left mdadm.conf and
   the crypttab line was removed.
+- Resize and Btrfs in the ncurses screens (2026-12-20), data checked with a checksum or a witness file:
+  ext4 `/mnt/ytest` shrunk from 1 GiB to 600 MiB (unmounted from the "currently mounted" window,
+  `resize2fs` then `parted resizepart`, mounted again) and grown back to the maximum while mounted;
+  Btrfs on a new 1 GiB partition `/mnt/ybtrfs` (btrfs-progs installed by apt), subvolumes `data` and
+  `vm` (noCoW: attribute `C`), quotas enabled and `vm` limited to 300 MiB (qgroup limit, a 400 MiB
+  write stops at 300 MiB), grown to 1.5 GiB and shrunk to 800 MiB while mounted (`btrfs filesystem
+  resize`, `btrfs scrub`: no errors); XFS `/mnt/yxfs2` (500 MiB) grown to 1 GiB while mounted
+  (`xfs_growfs`), its minimum size is its current size (XFS cannot shrink). "Enable Snapshots"
+  (snapper) is only offered during an installation, as on SUSE.
 - Missing tool window: bcache stopped and unregistered, bcache-tools purged, `yast2 partitioner`
   shows "The following package needs to be installed…: bcache-tools"; Install → apt, devices
   registered, the Partitioner lists `bcache0` (sdc1 "Bcache caching", sdd1 "Backing of bcache0").

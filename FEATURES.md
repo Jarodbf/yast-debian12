@@ -284,7 +284,10 @@ each change confirmed with `lsblk`, `blkid`, `parted`/`sfdisk -l`, `/etc/fstab`,
 | bcache (cache set, backing device, cache mode) | ✅ VM | `make-bcache` + sysfs (Debian has no `bcache` command); bcache-tools installed by apt |
 | Missing tools of the hardware (multipath-tools, dmraid, mdadm, bcache-tools) | ✅ VM (bcache), rspec | window "needs to be installed to fully analyze the system" → apt, devices set up |
 | Local apt sources (`file:`, `cdrom:`) kept out of the candidate disks | ✅ rspec | replaces the zypper repositories of y2packager |
-| Resize, move, Btrfs subvolumes, tmpfs | ⏳ | not tested yet |
+| Resize: shrink and grow (ext4, Btrfs, XFS grow only) | ✅ VM | mounted grow for all three, mounted shrink for Btrfs; ext4 shrink after "Unmount"; parted 3.5 questions answered on stdin |
+| Btrfs: file system, subvolumes, noCoW, quotas and size limits | ✅ VM | btrfs-progs installed by apt; `/usr/bin/btrfs` path; qgroups read as text with btrfs-progs 6.2 |
+| Btrfs snapshots (snapper) | — | only offered during an installation, as on SUSE |
+| Move, tmpfs | ⏳ | not tested yet |
 | NFS | — | needs yast2-nfs-client, not ported |
 | Multipath, DM RAID (BIOS RAID), iSCSI, FCoE, DASD | — | no hardware in the VM (tools offered when detected) |
 | Snapshots (snapper) | — | SUSE's snapper setup is only offered during an installation |
@@ -326,5 +329,5 @@ each change confirmed with `lsblk`, `blkid`, `parted`/`sfdisk -l`, `/etc/fstab`,
     `scripts/22-language-keyboard-scenarios.sh` all PASS on the VM; installation test).
 18. **Partitioner** (first milestone done on 2026-12-13): `libstorage-ng-deb12` + `yast2-storage-ng-deb12`, replacing
     the stand-in `yast2-storage-compat-deb12`; partition, format, mount, RAID, LVM, LUKS and deletion checked on
-    spare disks of the VM, 9687 rspec examples. Next: resize, Btrfs, the remaining screens (RAID, LVM, encryption
-    wizards) driven in ncurses.
+    spare disks of the VM, 9687 rspec examples. Then (2026-12-13/20): missing tool window, bcache, resize and Btrfs in
+    the ncurses screens. Next: the RAID, LVM and encryption wizards driven in ncurses.

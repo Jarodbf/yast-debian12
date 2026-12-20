@@ -11,7 +11,7 @@ mkdir -p src
 
 #      folder                   repository                              branch       commit
 SOURCES="
-libstorage-ng            https://github.com/Jarodbf/libstorage-ng          debian12    89dec5408642d52d9bbf7b6b946b41e3373f4740
+libstorage-ng            https://github.com/Jarodbf/libstorage-ng          debian12    0e70bf6055c7528bb04bec1e3bb1799de8a76196
 libyui                   https://github.com/libyui/libyui                  SLE-15-SP6  78f246a8ec45afb4f45700799ca50c9f4a5bb6ea
 yast-core                https://github.com/yast/yast-core                 SLE-15-SP6  e9f082f29b7c2b1502a0ba7cab195580cbda84f7
 yast-country             https://github.com/Jarodbf/yast-country           debian12    7349cc6ad8e6c9abb47bf648e6abd744c10b49a9
